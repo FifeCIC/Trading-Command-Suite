@@ -60,6 +60,41 @@
   margin-bottom: 0.7rem;
 }
 
+/* ── Status tones ────────────────────────────────────────────────────────────────────────────────
+   ⚠️ THESE EXIST SO THE PAGE'S COLOURS ARE NOT LITERALS IN JSX (2026-11-28). The five status colours
+   were inline `style={{ color: '#22c55e', background: '#22c55e18' }}` — which cannot follow a theme
+   pack, and re-typed the same five hex values that the rest of the app already names as tokens.
+   `provider-status` vocabulary, one place, resolved from semantic tokens. */
+.ph-tone--ok {
+  color: var(--color-profit);
+  background: color-mix(in srgb, var(--color-profit) 12%, transparent);
+}
+
+.ph-tone--warn {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+}
+
+.ph-tone--bad {
+  color: var(--color-loss);
+  background: color-mix(in srgb, var(--color-loss) 12%, transparent);
+}
+
+/* A missing credential is a CONFIGURATION state, not a fault — neutral on purpose, so it does not
+   compete for attention with a provider that is actually failing. */
+.ph-tone--idle {
+  color: var(--color-muted);
+  background: color-mix(in srgb, var(--color-neutral) 14%, transparent);
+}
+
+/* "Cannot judge" — kept visually distinct from both healthy and failed, because collapsing it into
+   either is the defect this app has already paid for once. */
+.ph-tone--unknown {
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--color-neutral) 10%, transparent);
+  border: 1px dashed var(--border);
+}
+
 .ph-summary-chip {
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
@@ -236,3 +271,15 @@
   margin-top: 0.3rem;
   opacity: 0.7;
 }
+
+/* A one-line explanation beside a state that would otherwise be read as a fault (see the fallback note). */
+.ph-hint {
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+

@@ -579,6 +579,13 @@ export default function TradeJournalPage() {
       {/* View switcher — the journal now carries TWO kinds of row: reconciled trades (its own data)
           and the activity feed absorbed from the Execution Queue. The project's instruction was that
           this becomes "essentially a journal of most activity, even rejected trades". */}
+      {/*
+        ⚠️ A CROSS-REFERENCE, NOT A SECOND COPY (2026-11-28). History was promoted from a URL-only page
+        in the same session, and the two read the same endpoint with different intents — this page
+        narrates WAR a trade ended (close attribution, exit quality, per-trade detail, all time), and
+        History is the filterable RECORD with a reconciling summary and CSV. Without a line saying so,
+        the reader finds two trade pages and assumes one is stale.
+      */}
       <div className="eq-tabs">
         <button className={`eq-tab ${view === 'trades' ? 'eq-tab-active' : ''}`} onClick={() => setView('trades')}>
           ▤ Trades <span className="eq-tab-count">{entries.length}</span>
@@ -592,6 +599,9 @@ export default function TradeJournalPage() {
         <button className={`eq-tab ${view === 'all' ? 'eq-tab-active' : ''}`} onClick={() => setView('all')}>
           ▤⟳ All
         </button>
+        <a className="eq-tab" href="/trading/trade-history" title="The flat, filterable record: date range, source, win rate over countable trades, and CSV export">
+          🗂 History →
+        </a>
       </div>
 
       {view !== 'trades' && (

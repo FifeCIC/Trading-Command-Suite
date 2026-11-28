@@ -97,10 +97,6 @@
       "status": "url-only-pending-polish",
       "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
     },
-    "provider-health": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
     "reports": {
       "status": "url-only-pending-polish",
       "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
@@ -154,10 +150,6 @@
       "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
     },
     "technical-indicators": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "trade-history": {
       "status": "url-only-pending-polish",
       "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
     },

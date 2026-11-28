@@ -112,6 +112,10 @@
   border-bottom: 2px solid transparent; margin-bottom: -2px;
   transition: color 0.15s, border-color 0.15s;
   display: flex; align-items: center; gap: 0.35rem;
+  /* An `.eq-tab` may be an `<a>` as well as a `<button>` (the journal's cross-link to History,
+     2026-11-28). Without this the link keeps the browser underline and sits in a different visual
+     class from the four tabs beside it — the kind of one-element inconsistency that reads as a bug. */
+  text-decoration: none;
 }
 .eq-tab:hover { color: var(--ink); }
 .eq-tab-active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }

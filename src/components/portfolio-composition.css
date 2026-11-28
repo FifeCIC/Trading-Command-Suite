@@ -28,46 +28,12 @@
   box-shadow: none;
 }
 
-.pcomp-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
-
 .pcomp-caption {
   caption-side: top;
   text-align: left;
   padding: 0 0 0.4rem;
   color: var(--text-dim);
   font-size: 0.78rem;
-}
-
-.pcomp-table th,
-.pcomp-table td {
-  padding: 0.3rem 0.5rem;
-  border-top: 1px solid var(--line);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.pcomp-table thead th {
-  border-top: none;
-  color: var(--text-dim);
-  font-weight: 600;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.pcomp-table tbody th {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.pcomp-num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
 .pcomp-swatch {

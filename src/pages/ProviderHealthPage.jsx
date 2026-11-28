@@ -9,14 +9,27 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '../core/api/client';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import ApiOfflineBanner from '../components/ApiOfflineBanner';
+import EmptyState from '../components/EmptyState';
 import './provider-health.css';
 
+/**
+ * STATUS_CONFIG — label and icon per provider status, and a TONE NAME rather than a colour.
+ *
+ * ⚠️ THE COLOURS WERE INLINE HEX AND ARE NOW CLASSES (2026-11-28). This table carried five
+ * `color`/`bg` pairs as literals (`#22c55e`, `#f59e0b`, …) applied through an inline `style`, so the
+ * page could not follow a theme pack and the same five colours were re-typed here rather than reused —
+ * the owner's recurring complaint that each page invents its own treatment. The tone is now one of the
+ * semantic tokens, resolved in `provider-health.css`:
+ *   healthy → --color-profit · degraded → --color-warning · failed → --color-loss
+ *   missing-credentials → --color-muted (neutral: a configuration state, not a fault)
+ *   unknown → --color-neutral, rendered as "cannot judge", never as "fine".
+ */
 const STATUS_CONFIG = {
-  healthy:           { label: 'Healthy',           color: '#22c55e', bg: '#22c55e18', icon: '✅' },
-  degraded:          { label: 'Degraded',          color: '#f59e0b', bg: '#f59e0b18', icon: '⚠️' },
-  failed:            { label: 'Failed',            color: '#ef4444', bg: '#ef444418', icon: '❌' },
-  'missing-credentials': { label: 'No Credentials', color: '#94a3b8', bg: '#94a3b818', icon: '🔒' },
-  unknown:           { label: 'Unknown',           color: '#64748b', bg: '#64748b18', icon: '❓' },
+  healthy:               { label: 'Healthy',        tone: 'ok',      icon: '✅' },
+  degraded:              { label: 'Degraded',       tone: 'warn',    icon: '⚠️' },
+  failed:                { label: 'Failed',         tone: 'bad',     icon: '❌' },
+  'missing-credentials': { label: 'No Credentials', tone: 'idle',    icon: '🔒' },
+  unknown:               { label: 'Unknown',        tone: 'unknown', icon: '❓' },
 };
 
 import { timeAgo } from '../core/format-utils';
@@ -36,7 +49,7 @@ function ProviderCard({ provider, isActive }) {
           <h3 className="ph-card-name">{provider.displayName}</h3>
           {isActive && <span className="ph-active-badge">ACTIVE</span>}
         </div>
-        <span className="ph-status-badge" style={{ color: cfg.color, background: cfg.bg }}>
+        <span className={`ph-status-badge ph-tone--${cfg.tone}`}>
           {cfg.label}
         </span>
       </div>
@@ -93,7 +106,7 @@ export default function ProviderHealthPage() {
     return [];
   }, [data]);
 
-  const mode = data?.mode ?? '...';
+  const mode = data?.mode ?? null;
   const services = data?.services ?? {};
   const activeProvider = data?.activeProvider ?? null;
 
@@ -120,7 +133,12 @@ export default function ProviderHealthPage() {
           <h1>Provider Health</h1>
           <p className="ph-subtitle">
             Real-time status of all configured data providers.
-            Mode: <strong>{mode}</strong>
+            {/*
+              ⚠️ `mode` DEFAULTS TO THE STRING '...' WHEN THE API OMITS IT (fixed 2026-11-28). The page
+              printed `Mode: ...`, which is three dots rendered as a VALUE — the "cannot judge" state
+              dressed as a figure. It now says so in words.
+            */}
+            Mode: <strong>{mode ?? 'not reported'}</strong>
             {activeProvider && <> · Active: <strong>{activeProvider}</strong></>}
           </p>
         </div>
@@ -137,7 +155,7 @@ export default function ProviderHealthPage() {
           const count = statusCounts[key] || 0;
           if (count === 0) return null;
           return (
-            <span key={key} className="ph-summary-chip" style={{ color: cfg.color, background: cfg.bg }}>
+            <span key={key} className={`ph-summary-chip ph-tone--${cfg.tone}`}>
               {cfg.icon} {cfg.label}: {count}
             </span>
           );
@@ -147,7 +165,20 @@ export default function ProviderHealthPage() {
         </span>
       </div>
 
-      {/* Services row */}
+/* ── Services row ── */
+      {/* ⚠️ "FALLBACK MODE IS NOT A FAULT" (2026-11-28). Measured live: `mode: 'fallback'`,
+          `services: { database: true, queue: false, redis: false }` — and the page painted queue and
+          redis as red DOWN chips, which reads as a broken system. It is the documented local-dev
+          state (no Redis on this machine), and the instruction files say explicitly not to restart
+          the API to "fix" it. A red chip with no explanation is how a normal state becomes an
+          incident, so the mode now explains itself in words. */}
+      {mode === 'fallback' && (
+        <p className="ph-hint" role="note">
+          Running in <strong>fallback</strong> mode: the queue and Redis are not in use, so the API
+          works from the database directly. This is the expected local state, not a fault — providers
+          below are still checked normally.
+        </p>
+      )}
       <div className="ph-services-row">
         {Object.entries(services).map(([name, ok]) => (
           <span key={name} className={`ph-service-chip ${ok ? 'ph-svc-up' : 'ph-svc-down'}`}>
@@ -158,10 +189,13 @@ export default function ProviderHealthPage() {
 
       {/* Provider cards grid */}
       {providers.length === 0 ? (
-        <div className="ph-empty">
-          <p>No provider health data available.</p>
-          <p className="ph-empty-hint">Start the NestJS backend and ensure provider checks have run.</p>
-        </div>
+        <EmptyState
+          icon="🔌"
+          title="No provider health data"
+          description="Either no provider checks have run yet, or the API could not be read. This is not the same as every provider being healthy."
+          actionLabel="Check again"
+          actionOnClick={() => refetch()}
+        />
       ) : (
         <div className="ph-grid">
           {providers.map((p) => (

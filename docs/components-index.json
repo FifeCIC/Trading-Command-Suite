@@ -5,8 +5,8 @@
     "total": 121,
     "byTier": {
       "primitive": 29,
-      "shared": 60,
-      "single": 32,
+      "shared": 61,
+      "single": 31,
       "orphan": 0
     },
     "tested": 9,
@@ -19,7 +19,7 @@
       "file": "src/components/LoadingSkeleton.jsx",
       "purpose": "Reusable loading skeleton component with variants.",
       "lines": 78,
-      "consumers": 76,
+      "consumers": 77,
       "consumerFiles": [
         "src/components/LoadingOrbit.jsx",
         "src/components/MetaStackPipeline.jsx",
@@ -92,6 +92,7 @@
         "src/pages/SymbolPage.jsx",
         "src/pages/SymbolsLadderPage.jsx",
         "src/pages/TechnicalIndicatorsPage.jsx",
+        "src/pages/TradeHistoryPage.jsx",
         "src/pages/TradingSettingsPage.jsx",
         "src/pages/TradingStylesPage.jsx",
         "src/pages/VendorsPage.jsx",
@@ -116,7 +117,7 @@
       "file": "src/components/NoticeBlock.jsx",
       "purpose": "NoticeBlock — renders ONE registry notice (#826).",
       "lines": 74,
-      "consumers": 63,
+      "consumers": 64,
       "consumerFiles": [
         "src/components/ExitDataRecoveryNotice.jsx",
         "src/components/InfoNote.jsx",
@@ -174,6 +175,7 @@
         "src/pages/SymbolFocusPage.jsx",
         "src/pages/SymbolPage.jsx",
         "src/pages/T212PortfolioPage.jsx",
+        "src/pages/TradeHistoryPage.jsx",
         "src/pages/TradingSettingsPage.jsx",
         "src/pages/TrendReadingPage.jsx",
         "src/pages/UiReviewPage.jsx",
@@ -241,7 +243,7 @@
       "file": "src/components/EmptyState.jsx",
       "purpose": "Reusable \"no data\" placeholder with icon, title, description, and optional action button.",
       "lines": 59,
-      "consumers": 25,
+      "consumers": 27,
       "consumerFiles": [
         "src/components/PortfolioCompositionPanel.jsx",
         "src/components/PortfolioContributionPanel.jsx",
@@ -263,9 +265,11 @@
         "src/pages/DecoderPage.jsx",
         "src/pages/DerivedStrategiesPage.jsx",
         "src/pages/EventsCalendarPage.jsx",
+        "src/pages/ProviderHealthPage.jsx",
         "src/pages/ScoringOverviewPage.jsx",
         "src/pages/StrategiesListPage.jsx",
         "src/pages/StrategyMonitorPage.jsx",
+        "src/pages/TradeHistoryPage.jsx",
         "src/pages/VendorsPage.jsx",
         "src/pages/WalkForwardSurvivorsPage.jsx"
       ],
@@ -1747,6 +1751,25 @@
       "hexLiterals": 0
     },
     {
+      "name": "LastUpdated",
+      "file": "src/components/LastUpdated.jsx",
+      "purpose": null,
+      "lines": 44,
+      "consumers": 2,
+      "consumerFiles": [
+        "src/pages/T212PortfolioPage.jsx",
+        "src/pages/TradeHistoryPage.jsx"
+      ],
+      "tier": "shared",
+      "props": [
+        "at",
+        "inline"
+      ],
+      "hasTest": false,
+      "inlineStyles": 0,
+      "hexLiterals": 0
+    },
+    {
       "name": "MoversDepthChart",
       "file": "src/components/backtest/MoversDepthChart.jsx",
       "purpose": "MoversDepthChart — ONE session's price with its decisions on it (note m).",
@@ -2425,24 +2448,6 @@
       "hexLiterals": 0
     },
     {
-      "name": "LastUpdated",
-      "file": "src/components/LastUpdated.jsx",
-      "purpose": null,
-      "lines": 44,
-      "consumers": 1,
-      "consumerFiles": [
-        "src/pages/T212PortfolioPage.jsx"
-      ],
-      "tier": "single",
-      "props": [
-        "at",
-        "inline"
-      ],
-      "hasTest": false,
-      "inlineStyles": 0,
-      "hexLiterals": 0
-    },
-    {
       "name": "LogRetentionPanel",
       "file": "src/components/system/LogRetentionPanel.jsx",
       "purpose": "LogRetentionPanel — the visible face of log retention and volume (#1023).",
@@ -2628,7 +2633,7 @@
       "name": "PortfolioAccountsBreakdown",
       "file": "src/components/PortfolioAccountsBreakdown.jsx",
       "purpose": "PortfolioAccountsBreakdown — every account the app knows about, and what it contributes.",
-      "lines": 98,
+      "lines": 100,
       "consumers": 1,
       "consumerFiles": [
         "src/pages/T212PortfolioPage.jsx"
@@ -2646,7 +2651,7 @@
       "name": "PortfolioCompositionPanel",
       "file": "src/components/PortfolioCompositionPanel.jsx",
       "purpose": "PortfolioCompositionPanel — what the holdings are made of, as a share of value.",
-      "lines": 139,
+      "lines": 141,
       "consumers": 1,
       "consumerFiles": [
         "src/pages/T212PortfolioPage.jsx"

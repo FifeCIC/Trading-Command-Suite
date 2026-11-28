@@ -104,35 +104,37 @@ export default function PortfolioCompositionPanel({ rows = [], unit = 'account c
         ))}
       </div>
 
-      <table className="pcomp-table">
-        <caption className="pcomp-caption">
-          Share of {formatAmount(total)} — in {unit}.
-          {excluded > 0 && ` ${excluded} row${excluded === 1 ? '' : 's'} excluded (no value in this unit).`}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Holding</th>
-            <th scope="col" className="pcomp-num">Value</th>
-            <th scope="col" className="pcomp-num">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          {slices.map((s, i) => (
-            <tr key={s.key}>
-              <th scope="row">
-                <span
-                  className="pcomp-swatch"
-                  style={{ '--pcomp-fill': `color-mix(in oklab, var(--accent) ${100 - i * 9}%, transparent)` }}
-                  aria-hidden="true"
-                />
-                {s.label}
-              </th>
-              <td className="pcomp-num">{formatAmount(s.value)}</td>
-              <td className="pcomp-num">{s.pct.toFixed(1)}%</td>
+      <div className="thm-scroll">
+        <table className="thm-table thm-table--dense">
+          <caption className="pcomp-caption">
+            Share of {formatAmount(total)} — in {unit}.
+            {excluded > 0 && ` ${excluded} row${excluded === 1 ? '' : 's'} excluded (no value in this unit).`}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Holding</th>
+              <th scope="col" className="num">Value</th>
+              <th scope="col" className="num">Share</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {slices.map((s, i) => (
+              <tr key={s.key}>
+                <th scope="row">
+                  <span
+                    className="pcomp-swatch"
+                    style={{ '--pcomp-fill': `color-mix(in oklab, var(--accent) ${100 - i * 9}%, transparent)` }}
+                    aria-hidden="true"
+                  />
+                  {s.label}
+                </th>
+                <td className="num">{formatAmount(s.value)}</td>
+                <td className="num">{s.pct.toFixed(1)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -19,57 +19,6 @@
   border-radius: 4px;
 }
 
-.pab-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
-
-.pab-table th,
-.pab-table td {
-  padding: 0.34rem 0.5rem;
-  border-top: 1px solid var(--line);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.pab-table thead th {
-  border-top: none;
-  color: var(--text-dim);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.pab-table tbody th {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.pab-table tfoot th,
-.pab-table tfoot td {
-  border-top: 2px solid var(--border);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.pab-num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.pab-total {
-  color: var(--accent);
-}
-
-.pab-ccy {
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-}
-
 .pab-cat {
   display: inline-block;
   margin-left: 0.5rem;

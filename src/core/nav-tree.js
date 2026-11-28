@@ -217,6 +217,14 @@ export const NAV_TREE = {
       // (/api/trading/trade-history) and is now the surface that names WHO closed a trade
       // (#916 close attribution) — a first-class view, not a legacy page.
       { id: 'trade-journal', label: 'Trade Journal', icon: '▤' },
+      // ── HISTORY (2026-11-28) ─────────────────────────────────────────────────────────────────
+      // Promoted from a URL-only page. It is NOT a duplicate of Trade Journal, and the measurement
+      // is why: the journal renders close attribution and exit quality as per-trade accordions over
+      // all time, with no date range and no export; this page is the flat, filterable RECORD — source
+      // and range chips, a summary strip that reconciles, and CSV. Two questions, one dataset:
+      // "why did this trade end" (journal) and "what happened in this period, and what may I count"
+      // (history). Placed directly after the journal so the pair reads as narrative → record.
+      { id: 'trade-history', label: 'History', icon: '🗂' },
       // ── The "— Legacy Strategy Pages —" section header was REMOVED 2026-11-07 ────────────────
       // Owner, in three separate requests on the same walkthrough: *"Move Market Context out of
       // '— Legacy Strategy Pages —' to the top half of the menu"*, the same for Strategy Library,
@@ -322,6 +330,13 @@ export const NAV_TREE = {
       // ── System Health ──
       { id: 'setup', label: 'Setup & Diagnostics', icon: '◉' },
       { id: 'health-check', label: 'Health & Diagnostics', icon: '🩺' },
+      // ── Provider Health, promoted 2026-11-28 ─────────────────────────────────────────────────
+      // It rendered at `/data/provider-health` — an area that has no nav entry at all — so the only
+      // way to open it was to type the URL, which is why it was one of the 42 unreachable routes.
+      // It belongs here rather than under Data: the question it answers is "is the data I am reading
+      // real and current", which is the same question Setup, Health-check and System Log answer.
+      // Withheld by default (a new nav entry, per the 2026-11-19 rule) until the owner has seen it.
+      { id: 'provider-health', label: 'Provider Health', icon: '🔌' },
       { id: 'system-log', label: 'System Log', icon: '📋' },
       // MOVED from the Accounts area 2026-10-02 (owner: "Move this page to the Status area with the
       // intention of offering all users the ability to test orders"). It is a diagnostic harness that

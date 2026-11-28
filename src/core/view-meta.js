@@ -258,6 +258,20 @@ const VIEW_META = {
     css: 'src/pages/trade-journal-page.css',
     api: ['GET /api/journal/entries'],
   },
+  /*
+    History — registered 2026-11-28 when it was promoted from URL-only into the rail. Before this
+    entry existed the Dev Overlay reported "No metadata registered" for the route and nothing could
+    state what the page reads; 35 of the 42 URL-only routes were in that state.
+    `review: 'pending'` is honest: the owner has not looked at it since the rewrite.
+  */
+  '/trading/trade-history': {
+    tier: 'free',
+    review: 'pending',
+    label: 'History',
+    file: 'src/pages/TradeHistoryPage.jsx',
+    css: 'src/pages/trade-history.css',
+    api: ['GET /api/trading/trade-history'],
+  },
   '/trading/calculators': {
     tier: 'free',
     review: 'approved',
@@ -919,6 +933,34 @@ const VIEW_META = {
     file: 'src/pages/ThemePage.jsx',
     css: 'src/pages/theme-page.css',
     api: [],
+  },
+  /*
+    Database Tables — registered 2026-11-28. It is a NAV LEAF and had no metadata at all, so
+    `verify-view-meta-routes.cjs` reported "No metadata registered" for it and the Dev Overlay could
+    not say what the page reads. Found by running the sweep while promoting History; it is the only
+    nav route in the app that was in that state.
+  */
+  '/development/database-tables': {
+    tier: 'premium',
+    review: 'pending',
+    label: 'Database Tables',
+    file: 'src/pages/DatabaseTablesPage.jsx',
+    css: 'src/pages/database-tables.css',
+    api: ['GET /api/database/table-stats?tables=declared'],
+  },
+  /*
+    Provider Health — registered 2026-11-28 when it was promoted into the Status area. It had no
+    metadata at all, and its own docblock declared `/data/provider-health` — an area with no nav
+    entry, which is why it was unreachable. The nav now builds `/status/provider-health`; the old
+    path still resolves to the same component because routing is `/:area/:view` by view id.
+  */
+  '/status/provider-health': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Provider Health',
+    file: 'src/pages/ProviderHealthPage.jsx',
+    css: 'src/pages/provider-health.css',
+    api: ['GET /api/providers/health'],
   },
   '/lab/charts-lab': {
     tier: 'premium',

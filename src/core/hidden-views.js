@@ -163,6 +163,16 @@ export const DEFAULT_HIDDEN_ROUTES = new Set([
   '/trading/speed-scanner',
   '/bots/strategy-comparison',
   '/trading/trading-plans',
+  // ── History, promoted 2026-11-28 ──────────────────────────────────────────────────────────────
+  // A NEW NAV ENTRY, so the 2026-11-19 rule applies rather than a judgement: it is withheld until the
+  // owner has looked at it, and releasing it is the line below being deleted. What changed is only
+  // its reachability — it rendered at `/trading/trade-history` with no menu entry at all, which is
+  // why it was in `scripts/url-only-routes.json` as `url-only-pending-polish`.
+  '/trading/trade-history',
+  // ── Provider Health, promoted 2026-11-28 ──────────────────────────────────────────────────────
+  // Same rule, same reason: a new nav entry is withheld until the owner has looked at it. Its route is
+  // `/data/provider-health`, an area with no nav entry of its own, so the URL still works unchanged.
+  '/status/provider-health',
 
   // ── Pack 8: the movers pair (2026-11-18) ──────────────────────────────────────────────────────
   // Requirement: this new page should be set as hidden from other users among the other pages that are

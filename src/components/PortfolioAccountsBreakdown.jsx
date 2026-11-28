@@ -46,52 +46,54 @@ export default function PortfolioAccountsBreakdown({ categories = [], grandTotal
         </p>
       )}
 
-      <table className="pab-table">
-        <thead>
-          <tr>
-            <th scope="col">Account</th>
-            <th scope="col">Broker</th>
-            <th scope="col" className="pab-num">Positions</th>
-            <th scope="col" className="pab-num">Value</th>
-            <th scope="col">Ccy</th>
-            <th scope="col">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className={r.enabled === false ? 'pab-row--off' : undefined}>
-              <th scope="row">
-                {r.label}
-                {r.categoryLabel && r.categoryLabel !== r.label && (
-                  <span className="pab-cat">{r.categoryLabel}</span>
-                )}
-              </th>
-              <td>{r.broker || '—'}</td>
-              <td className="pab-num">{r.positions ?? '—'}</td>
-              <td className="pab-num">{r.value != null ? formatAmount(r.value) : '—'}</td>
-              <td className="pab-ccy">{r.currency || '—'}</td>
-              <td>
-                <span className={`pab-chip ${r.enabled === false ? 'pab-chip--off' : 'pab-chip--on'}`}>
-                  {r.enabled === false ? 'off' : 'on'}
-                </span>
-                {/* `connected` is the third state: an account can be ON but unreachable. Printing
-                    only on/off would report a broken connection as a healthy account. */}
-                {r.connected === false && <span className="pab-chip pab-chip--warn">not connected</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        {grandTotal != null && (
-          <tfoot>
+      <div className="thm-scroll">
+        <table className="thm-table thm-table--dense">
+          <thead>
             <tr>
-              <th scope="row" colSpan={3}>Total across enabled accounts</th>
-              <td className="pab-num pab-total">{formatAmount(grandTotal)}</td>
-              <td className="pab-ccy">{currencies.length === 1 ? currencies[0] : 'mixed'}</td>
-              <td />
+              <th scope="col">Account</th>
+              <th scope="col">Broker</th>
+              <th scope="col" className="num">Positions</th>
+              <th scope="col" className="num">Value</th>
+              <th scope="col">Ccy</th>
+              <th scope="col">State</th>
             </tr>
-          </tfoot>
-        )}
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className={r.enabled === false ? 'pab-row--off' : undefined}>
+                <th scope="row">
+                  {r.label}
+                  {r.categoryLabel && r.categoryLabel !== r.label && (
+                    <span className="pab-cat">{r.categoryLabel}</span>
+                  )}
+                </th>
+                <td>{r.broker || '—'}</td>
+                <td className="num">{r.positions ?? '—'}</td>
+                <td className="num">{r.value != null ? formatAmount(r.value) : '—'}</td>
+                <td className="thm-soft">{r.currency || '—'}</td>
+                <td>
+                  <span className={`pab-chip ${r.enabled === false ? 'pab-chip--off' : 'pab-chip--on'}`}>
+                    {r.enabled === false ? 'off' : 'on'}
+                  </span>
+                  {/* `connected` is the third state: an account can be ON but unreachable. Printing
+                      only on/off would report a broken connection as a healthy account. */}
+                  {r.connected === false && <span className="pab-chip pab-chip--warn">not connected</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          {grandTotal != null && (
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={3}>Total across enabled accounts</th>
+                <td className="num thm-accent">{formatAmount(grandTotal)}</td>
+                <td className="thm-soft">{currencies.length === 1 ? currencies[0] : 'mixed'}</td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
     </div>
   );
 }

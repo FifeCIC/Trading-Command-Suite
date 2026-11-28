@@ -1,0 +1,100 @@
+/**
+ * trade-history.css — only what is genuinely THIS page's.
+ *
+ * ⚠️ NOTHING HERE STYLES A TABLE. The table comes from the approved arrangement
+ * (`core/specimens.css` + `core/tables.css`), and `validate-table-enrolment.cjs` fails the build on a
+ * `…-table` class that re-invents padding, borders or header treatment in a page sheet. That guard
+ * exists because of exactly this page: measured 2026-11-28 it rendered `pf-table`, an ad-hoc
+ * five-card `pf-summary`, two bare `<select>`s and a hand-written error banner — none of them a
+ * named specimen, while `/development/theme` published the approved answer to each.
+ *
+ * So this file holds the page's own layout (a toolbar row, a payout line) and no design vocabulary.
+ */
+
+.trh-page {
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  padding: var(--space-lg) var(--space-xl) var(--space-2xl);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.trh-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.trh-toolbar-stats {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+
+.trh-toolbar-stats strong {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.trh-toolbar-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+/* A chip used as a button. `.thm-chip` is ~26px tall in the gallery because it is shown as part of a
+   control row; WCAG 2.5.5 wants 44px for a real target, so the page that makes it interactive sets it
+   — the specimen's own header says this is the caller's job, deliberately. */
+.trh-chip-btn {
+  min-height: 44px;
+  padding-inline: 0.9rem;
+}
+
+.trh-chip-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/*
+  The payout line — how many wins it takes to offset the losses at 1:1.
+  It is a sentence about the win/loss split, not a figure, so it is NOT a stat tile: a tile would put
+  it in the same visual class as a measured number, and it is arithmetic on one.
+*/
+.trh-payout {
+  margin: 0 0 0.85rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.trh-payout strong {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The attribution cell: a bot or protocol name can be long, and a dense table must not wrap into a
+   second line height for one row. Truncating is the honest option only because the full value is in
+   the row's `title`. */
+.trh-attrib {
+  display: block;
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trh-caption {
+  margin: 0 0 0.45rem;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}

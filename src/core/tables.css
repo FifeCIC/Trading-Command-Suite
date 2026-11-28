@@ -593,6 +593,7 @@
 .bt-facts-table th.num,
 .dal-recent-table th.num,
 .dp-table th.num,
+.thm-table th.num,
 .brk-table td.num,
 .mm-table td.num,
 .sl-table td.num,
@@ -619,6 +620,7 @@
 .dp-table td.num,
 .vd-table th.num,
 .std-table td.num,
+.thm-table td.num,
 .vd-table td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
