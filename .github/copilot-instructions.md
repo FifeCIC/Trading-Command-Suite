@@ -87,6 +87,15 @@ documentation.
 Before adding a file, ask: *would a maintainer who has never met this project be surprised to find
 this here?* If yes, it belongs elsewhere.
 
+## 10 · A free model may prepare work; it never owns the verdict
+
+DeepSeek (free) may **draft the prompt** for Gemini, which may **build** from it — scripting, web
+tools, a component from a written spec — whenever the prompt is longer than the answer. The primary
+agent still owns every gate, every number and every close. One prompt, a **run-able** artefact, and
+an observer who actually looked at it. Maths, money paths, settled decisions, issue closes and
+secrets are excluded. Full rule: `.github/instructions/model-delegation.instructions.md`
+(register row **320**).
+
 ---
 
 ## Where the full handbook lives
