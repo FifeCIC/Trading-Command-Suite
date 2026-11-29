@@ -19,6 +19,13 @@
  *         b) withheld (`hidden-views.js`), or
  *         c) declared URL-ONLY in `scripts/url-only-routes.json` with a `status`.
  *
+ * **R2** — a declaration must carry a non-empty `reason`. Measured 2026-11-29: all **38**
+ *         `url-only-pending-polish` routes carried the SAME template paragraph — a sentence copied
+ *         from REVIEW-QUEUE R74 that names no route and no cause. That is the shape this repo keeps
+ *         paying for: a field that is present, well-formed, and says nothing, so "nobody has decided"
+ *         is indistinguishable from "somebody wrote a reason". A reason must name what is wrong with
+ *         THIS page or what it is waiting for.
+ *
  * A route in none of the three FAILS — that is a brand-new page nobody can find, which is the defect.
  * A declared route with `status: "unreviewed"` is REPORTED and does not fail; it is debt with a window
  * (`docs/debt-register.json` → `url-only-pages`), because 44 red lines from the day the check was
@@ -65,13 +72,15 @@ function withheldIds(text) {
 /**
  * classify(routeIds, nav, withheld, declared) — PURE, so `--self-test` can drive every branch.
  *
- * @returns {{ unreachable: string[], unreviewed: string[], stale: string[] }}
+ * @returns {{ unreachable: string[], unreviewed: string[], unsupported: string[], stale: string[] }}
  *   `stale` = declared URL-only but now in a menu (the declaration has been paid and must be removed —
  *   a ratchet whose slack is never reclaimed is a ratchet with a hole in it).
+ *   `unsupported` = declared with a status but no usable `reason` (R2). Reported, never silently passed.
  */
 function classify(routes, nav, withheld, declared) {
   const unreachable = [];
   const unreviewed = [];
+  const unsupported = [];
   const stale = [];
   const declaredSet = new Set(Object.keys(declared || {}));
   for (const id of routes) {
@@ -86,13 +95,41 @@ function classify(routes, nav, withheld, declared) {
     }
     if (declaredSet.has(id)) {
       if (declared[id]?.status === 'unreviewed') unreviewed.push(id);
+      // R2 — a reason must be prose that says something. 12 chars is the floor where the shortest real
+      // reason ("parametric detail") still passes and every placeholder ("todo", "n/a", "pending") does not.
+      const reason = typeof declared[id]?.reason === 'string' ? declared[id].reason.trim() : '';
+      if (reason.length < 12) unsupported.push(id);
       continue;
     }
     unreachable.push(id);
   }
   // A declaration naming a route that no longer exists is stale too — it hides a rename.
   for (const id of declaredSet) if (!routes.includes(id)) stale.push(id);
-  return { unreachable: unreachable.sort(), unreviewed: unreviewed.sort(), stale: stale.sort() };
+  return { unreachable: unreachable.sort(), unreviewed: unreviewed.sort(), unsupported: unsupported.sort(), stale: stale.sort() };
+}
+
+/**
+ * A route id used INSIDE A REASON is what makes that reason about the page rather than a template.
+ * The map is empty for a generic reason, so it carries no signal.
+ *
+ * Measured 2026-11-29: all 38 `url-only-pending-polish` reasons were the SAME 365-character paragraph,
+ * copied from REVIEW-QUEUE R74. A length test cannot see that — a 365-character template passes any
+ * length floor — so the check that actually bites is DUPLICATION.
+ *
+ * @returns {Set<string>} route ids whose reason is shared verbatim with another route
+ */
+function duplicatedReasons(declared) {
+  const seen = new Map();
+  for (const [id, d] of Object.entries(declared || {})) {
+    const reason = typeof d?.reason === 'string' ? d.reason.trim().replace(/\s+/g, ' ') : '';
+    if (reason.length < 12) continue; // already R2's unsupported case
+    const bucket = seen.get(reason) ?? [];
+    bucket.push(id);
+    seen.set(reason, bucket);
+  }
+  const dupes = new Set();
+  for (const bucket of seen.values()) if (bucket.length > 1) for (const id of bucket) dupes.add(id);
+  return dupes;
 }
 
 function selfTest() {
@@ -117,9 +154,38 @@ function selfTest() {
   );
   expect(
     'a declared URL-only route is reachable',
-    classify(['a'], set(), set(), { a: { status: 'url-only' } }).unreachable,
+    classify(['a'], set(), set(), { a: { status: 'url-only', reason: 'reached by a parameter, not a menu' } }).unreachable,
     [],
   );
+  expect(
+    '▶ CANARY — R2: a declaration with a status but NO reason is UNSUPPORTED, not silently accepted',
+    classify(['a'], set(), set(), { a: { status: 'url-only-pending-polish' } }).unsupported,
+    ['a'],
+  );
+  expect(
+    '▶ CANARY — R2: a PLACEHOLDER reason ("pending") is unsupported — a field that says nothing is the defect',
+    classify(['a'], set(), set(), { a: { status: 'url-only-pending-polish', reason: '  pending ' } }).unsupported,
+    ['a'],
+  );
+  expect(
+    'R2 does not fire on a real reason, and a real reason is not reported as unsupported',
+    classify(['a'], set(), set(), { a: { status: 'url-only-pending-polish', reason: 'not in the rail: not reviewed yet' } }).unsupported,
+    [],
+  );
+  {
+    const template = 'Not in the rail because it has not been reviewed. Owner ruling 2026-11-26.';
+    const dup = duplicatedReasons({
+      a: { reason: template },
+      b: { reason: template },
+      c: { reason: 'read-only imported holdings; the sell control is unreachable without a symbol' },
+    });
+    expect('▶ CANARY — R2: two routes sharing one reason paragraph are DUPLICATES (a template, not a decision)', [...dup].sort(), ['a', 'b']);
+    expect(
+      '▶ CANARY — R2: a UNIQUE reason is NOT flagged, so the duplicate check cannot be satisfied by deleting reasons',
+      [...duplicatedReasons({ a: { reason: 'one specific cause' }, b: { reason: 'a different specific cause' } })],
+      [],
+    );
+  }
   expect(
     '▶ CANARY — a route in NONE of the three is UNREACHABLE',
     classify(['a', 'b'], set('a'), set(), {}).unreachable,
@@ -132,12 +198,12 @@ function selfTest() {
   );
   expect(
     '▶ CANARY — a declaration for a route that is NOW in a menu is STALE, so the slack is reclaimed',
-    classify(['a'], set('a'), set(), { a: { status: 'url-only' } }).stale,
+    classify(['a'], set('a'), set(), { a: { status: 'url-only', reason: 'reached by a parameter, not a menu' } }).stale,
     ['a'],
   );
   expect(
     '▶ CANARY — a declaration for a route that no longer exists is STALE',
-    classify(['a'], set('a'), set(), { ghost: { status: 'url-only' } }).stale,
+    classify(['a'], set('a'), set(), { ghost: { status: 'url-only', reason: 'reached by a parameter, not a menu' } }).stale,
     ['ghost'],
   );
   expect('withheld beats a stale declaration check order', classify(['a'], set(), set('a'), {}).unreachable, []);
@@ -211,6 +277,21 @@ function main() {
     console.log('     Recorded as debt in docs/debt-register.json (url-only-pages). Decide one by changing its');
     console.log('     `status` and adding a `reason`, or add it to a menu in src/core/nav-tree.js.');
   }
+  if (out.unsupported.length) {
+    console.log(`  ✖ ${out.unsupported.length} declaration(s) carry NO usable reason — a status alone is not a decision (R2):`);
+    console.log(`     ${out.unsupported.join(', ')}`);
+    console.log('     Say what is wrong with THIS page or what it is waiting for. A copied template paragraph');
+    console.log('     is indistinguishable from nobody having looked, which is the state this field exists to end.');
+    return 1;
+  }
+  const dupReasons = duplicatedReasons(declared);
+  if (dupReasons.size) {
+    console.log(`  ✖ ${dupReasons.size} declaration(s) share a COPIED reason — a template is not a decision (R2):`);
+    console.log(`     ${[...dupReasons].sort().join(', ')}`);
+    console.log('     Each URL-only page needs its own sentence: what is wrong with THIS page, or what it waits for.');
+    console.log('     A field that is present, well-formed and says nothing reads as "somebody decided" when nobody did.');
+    return 1;
+  }
   if (out.stale.length) {
     console.log(`  ⚠ ${out.stale.length} stale declaration(s) — now in a menu, withheld, or gone. Run --write:`);
     console.log(`     ${out.stale.join(', ')}`);
@@ -224,9 +305,9 @@ function main() {
     console.log('    or declare it URL-only with a reason (run --write to start, then fill the reason).');
     return 1;
   }
-  console.log('[reachability] ✅ every route is reachable by a menu, a withholding, or a written decision');
+  console.log('[reachability] ✅ every route is reachable by a menu, a withholding, or a written decision with a reason');
   return 0;
 }
 
 if (require.main === module) process.exit(main());
-module.exports = { classify, routeIds, navIds, withheldIds };
+module.exports = { classify, duplicatedReasons, routeIds, navIds, withheldIds };

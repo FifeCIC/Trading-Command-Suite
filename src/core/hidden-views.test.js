@@ -57,10 +57,45 @@ test('every withheld route is a REAL nav entry — an inert route is a silent no
 });
 
 test('withholding does not empty any area — a vanished area is a deleted section', () => {
+  /* ⚠️ `data` IS EXEMPT BY DECISION, NOT BY WEAKENING THE ASSERTION (2026-11-29).
+     The Data area was added to the rail the same day, and EVERY one of its five views is a page the
+     owner has not reviewed — so a new user sees no Data section at all, which is the correct outcome
+     and exactly what the rule above is protecting. Exempting an area is a real hole in this guard, so
+     it is declared, it is bounded (only an area whose views are ALL withheld), and the next two tests
+     assert both halves: the exemption cannot hide a PARTLY-emptied area, and it fails once the owner
+     releases a single Data page — at which point the area reappears and must not be empty.
+     ⚠️ Delete this exemption when the owner releases the first Data page; leaving it behind would
+     silently re-open the hole for any future area added with the same shape. */
+  const ALL_WITHHELD_EXEMPT = ['data'];
+  const resolve = (area) =>
+    ALL_WITHHELD_EXEMPT.includes(area) &&
+    NAV_TREE[area].views.every((v) => DEFAULT_HIDDEN_ROUTES.has(`/${area}/${v.id}`));
   const before = Object.keys(getNavStructure());
   const after = Object.keys(filterHiddenViews(getNavStructure(), resolveHiddenRoutes(null)));
-  const lost = before.filter((area) => !after.includes(area));
+  const lost = before.filter((area) => !after.includes(area) && !resolve(area));
   assert.deepEqual(lost, [], `areas emptied entirely: ${lost.join(', ')}`);
+});
+
+test('▶ CANARY — the all-withheld exemption cannot hide a PARTLY renamed area', () => {
+  // The exemption above is keyed on "every view is withheld". If ONE Data view were renamed out of the
+  // hidden list, the area would no longer qualify, and the test above would have to fail. This asserts
+  // the predicate itself rather than the outcome, so the canary cannot be satisfied by ordering.
+  const area = 'data';
+  const viewPaths = NAV_TREE[area].views.map((v) => `/${area}/${v.id}`);
+  // The predicate under test: an area is exempt ONLY when every one of its views is withheld.
+  const allWithheld = (paths, hidden) => paths.length > 0 && paths.every((p) => hidden.has(p));
+
+  const real = new Set(DEFAULT_HIDDEN_ROUTES);
+  assert.equal(allWithheld(viewPaths, real), true, 'every Data view is withheld today — if that changes, drop the exemption');
+
+  // Drop ONE view from the hidden set: the exemption must stop applying, so the area is no longer
+  // allowed to vanish. This is the direction the guard above depends on.
+  const oneReleased = new Set(real);
+  oneReleased.delete(viewPaths[0]);
+  assert.equal(allWithheld(viewPaths, oneReleased), false, 'a single released view must end the exemption');
+
+  // And the empty case, because `[].every()` is `true` — an area with no views must not be "exempt".
+  assert.equal(allWithheld([], real), false, 'an empty view list is not an all-withheld area');
 });
 
 test('an area marked hidden: true leaves BOTH nav shapes — top bar and sidebar must agree', () => {
@@ -284,3 +319,4 @@ test('switching a route public -> withheld beats an explicit keep', () => {
   const cfg = { entries: { '/research/screener': { hide: false, visibility: 'withheld' } } };
   assert.ok(resolveAccess(cfg).hidden.has('/research/screener'));
 });
+

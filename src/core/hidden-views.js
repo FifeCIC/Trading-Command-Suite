@@ -174,6 +174,22 @@ export const DEFAULT_HIDDEN_ROUTES = new Set([
   // `/data/provider-health`, an area with no nav entry of its own, so the URL still works unchanged.
   '/status/provider-health',
 
+  // ── Pack 9: promoted from URL-only 2026-11-29 ─────────────────────────────────────────────────
+  // A nav entry is withheld until the owner has looked at it (the 2026-11-19 rule); this line being
+  // deleted IS the release. ⚠️ Promoted because its URL-only declaration was a copy-pasted template,
+  // not a decision — see the nav comment at `scoring-overview` in nav-tree.js.
+  '/scoring/scoring-overview',
+  // The Data cluster: the hub and the three children that link to and from it had NO nav entry at all.
+  // Same promotion, same reason. Withheld as new nav entries, so the owner sees them and nobody else
+  // does until he releases them — which is the state the URL-only declarations already produced.
+  '/data/data-landing',
+  '/data/data-status',
+  '/data/sources',
+  '/data/import-jobs',
+  '/data/data-elements',
+  // Restored to the rail 2026-11-29 after a bad edit removed it. It is NOT a release: it is withheld
+  // until the owner looks at it, and its baseline entry was pruned while it was briefly absent.
+  '/scoring/scoring-activity-logs',
   // ── Pack 8: the movers pair (2026-11-18) ──────────────────────────────────────────────────────
   // Requirement: this new page should be set as hidden from other users among the other pages that are
   // only seen on my system. Can we set a rule for any new pages to default to that state.

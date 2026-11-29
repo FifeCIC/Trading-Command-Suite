@@ -3,163 +3,139 @@
   "routes": {
     "analyse-symbol": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Not in the rail: it is the single-symbol analysis view opened from a ticker, not a destination of its own. Reviewed 2026-11-29 — the reason above the template was never checked."
     },
     "api-activity": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Engineering surface: an activity log of API calls, opened from the API reference rather than browsed. No user task starts here."
     },
     "api-endpoints": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Engineering surface: the endpoint list behind the API reference page. Referenced by docs and problem reports, not a menu destination."
     },
     "btc-speed": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Single-instrument experiment (BTC speed protocol). Belongs to the experiment family, not the rail, until the protocol it observes has a verdict."
     },
     "candle-patterns": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Pattern-detection view for one instrument set. Reads as a backtesting concern sitting in a live scanner — the same reason Speed Scanner is withheld from the rail."
     },
     "candle-patterns-guide": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "The written guide belonging to candle-patterns. Reference prose, reached from that page; it would be a rail entry with no destination worth opening cold."
     },
     "chart-comparison": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Comparison view opened from a symbol or a strategy to compare two series. Needs a chosen pair to mean anything, so it cannot be a menu leaf."
     },
     "create-protocols": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "A create/edit form for a protocol, opened from the protocol list. A form is reached by an action, not by browsing a menu."
     },
     "create-watchlist": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "data-elements": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "data-landing": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "data-status": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "A create form for a watchlist, opened from the watchlist list. Same shape as create-protocols: a form, not a destination."
     },
     "decoder": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Diagnostic tool that decodes a payload handed to it. Reached from a problem being investigated, not opened cold."
     },
     "directive-impact-audit": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Audit surface for the scoring directives. Internal engineering read, reached from the scoring area when a directive is in question."
     },
     "events-calendar": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Reviewed 2026-11-29 — this one is a real candidate for the rail and is flagged rather than explained away: it renders `/api/research/earnings/calendar` and is linked from Research, yet it is in no menu. Left URL-only and named here so the next reader does not read a template."
     },
     "faq": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Help content, served from `/api/faq`. Reached by the support question that needs it; a rail entry would put a support page beside trading surfaces."
     },
     "gap-scanner": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "import-jobs": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Scanner view for opening gaps, opened from the research area. Reads a market-specific endpoint and has no nav sibling, so it is reached by link."
     },
     "macro-monitor": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Macro context view (rates, indices, gold). Context read beside a position, not a work queue — reached from the pages that need the context."
     },
     "mt5-status": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Bridge and terminal status for MetaTrader. Diagnostic surface reached from Provider Health and from a failed order, not browsed."
     },
     "pattern-scanner": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Scanner surface for chart patterns. Same family as candle-patterns and withheld from the rail for the same reason: it is a backtesting concern, not a live scan."
     },
     "preference-lab": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Development page for preference experiment formatting; the user-facing surface is Settings → User Preferences. This route is the lab copy."
     },
     "price-forecast": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Forecast view for one symbol, opened from that symbol. It summarises a model output rather than being a destination."
     },
     "protocols-performance": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Performance read per protocol, opened from the protocol being examined. The rail has the Ladder, which is the decision surface; this is the drill-down."
     },
     "reports": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Report index. ⚠️ REVIEWED 2026-11-29 AND NAMED RATHER THAN JUSTIFIED: it was in no menu, and the reason below the template is only that nobody had looked. Left URL-only so the state is visible; it is the strongest candidate after `events-calendar` for the rail."
     },
     "scenario-analysis": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "scoring-overview": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "What-if surface for a strategy or a symbol, opened from that object. Needs a subject before it can render anything useful."
     },
     "screen": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Screen-board layout for a wall display or a second monitor. Reached by URL on the machine it is meant for, not from the rail of the machine selling it."
     },
     "seasonality-heatmap": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Seasonality heatmap for one instrument; opened from that instrument. It is a research view of one series, not an area of its own."
     },
     "sector-rotation": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Sector rotation view across a market. Macro context beside positions — read when the question is asked, not opened cold."
     },
     "server-controls": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Operator console that starts and stops the local stack via the Intranet task runner. ⚠️ Held OUT of the rail on purpose: it is an operator action, and exposing process control in a user menu is exactly what register row 285 refuses."
     },
     "social-networks": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
-    },
-    "sources": {
-      "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Draft surface for posting signals to social channels. Held URL-only because distribution is a decision not yet made — see the traffic rules, which require a placement to be tracked before it exists."
     },
     "strategy-detail": {
       "status": "parametric-detail",
-      "reason": "Reached by a parameter, not a menu: the route only means anything once a ticker/strategy id is chosen (nav-tree cannot link it)."
+      "reason": "Reached by a parameter, not a menu: `/trading/strategy/:id` only means anything once a bot is chosen, so nav-tree cannot link it. Its parent is Bots → Trading Bots, which is where the id comes from."
     },
     "support-resistance": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Support and resistance levels for one symbol, opened from that symbol. A level read is a detail view, not an area."
     },
     "symbol": {
       "status": "parametric-detail",
-      "reason": "Reached by a parameter, not a menu: the route only means anything once a ticker/strategy id is chosen (nav-tree cannot link it)."
+      "reason": "Reached by a parameter, not a menu: `/research/symbol/:ticker` (and `/trading/symbol/:ticker`) resolves the view by the ticker in the URL. Its parent is Research → Symbols Browser, which supplies the ticker."
     },
     "t212-isa": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "⚠️ REVIEWED 2026-11-29 AND DELIBERATELY KEPT URL-ONLY: it renders `/api/isa/dashboard`, which returns `not_configured`/`unauthorised` until `TRADING212_ISA_API_KEY` is set and Trading212 answers. A rail entry for a page that can only say \"unavailable\" is worse than no entry. It becomes a nav leaf the day the credential works."
     },
     "technical-indicators": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Indicator read for one symbol, opened from that symbol. It is a detail view of the same series the symbol page shows."
     },
     "transient-caches": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Engineering surface: the transient cache inspector. Diagnostic tooling, reached from the engineering pages when a cache is in question."
     },
     "volatility-analysis": {
       "status": "url-only-pending-polish",
-      "reason": "Not in the rail because it has not been reviewed. Owner ruling 2026-11-26 (REVIEW-QUEUE R74, register row 285): hidden is the default state, and a page that is not vital, strong and sound visually stays hidden until it passes review. When it passes it becomes a nav entry plus a DEFAULT_HIDDEN_ROUTES entry - those are two different states, and this is neither yet."
+      "reason": "Volatility read for one symbol, opened from that symbol. Detail view, same family as technical-indicators."
     }
   }
 }

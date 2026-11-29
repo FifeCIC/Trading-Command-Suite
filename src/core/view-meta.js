@@ -646,6 +646,68 @@ const VIEW_META = {
     css: 'src/pages/scoring-activity-logs.css',
     api: [],
   },
+  // ⚠️ ADDED 2026-11-29 — the nav leaf had no entry, so the Dev Overlay said "No metadata registered"
+  // for it. `review: 'pending'` because the owner has not looked at the page; the nav entry exists so
+  // the lineage is visible, not because it passed review (register row 285).
+  '/scoring/scoring-overview': {
+    tier: 'premium',
+    review: 'pending',
+    label: 'Scoring Overview',
+    file: 'src/pages/ScoringOverviewPage.jsx',
+    css: 'src/pages/scoring-overview.css',
+    // ⚠️ Read through `fetchRankedSymbols` (`src/core/api/scoring`), not a literal `apiGet` — the scan
+    // that builds this list cannot see it, so it is named from the module the page imports.
+    api: ['GET /api/scoring/ranked'],
+  },
+
+  // ── Data (added 2026-11-29 — the area had no menu entry at all) ──
+  '/data/data-landing': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Data',
+    file: 'src/pages/DataAreaLandingPage.jsx',
+    css: 'src/pages/data-area-landing.css',
+    api: [
+      'GET /api/symbols',
+      'GET /api/market-data/freshness',
+      'GET /api/providers/health',
+      'GET /api/imports/runs',
+      'GET /api/backtest/data-inventory',
+      'GET /api/scoring/ranked',
+    ],
+  },
+  '/data/data-status': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Market Data',
+    file: 'src/pages/DataStatusPage.jsx',
+    css: 'src/pages/data-status.css',
+    api: ['GET /api/providers/health', 'GET /api/symbols', 'GET /api/market-data/freshness'],
+  },
+  '/data/sources': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Sources',
+    file: 'src/pages/SourcesPage.jsx',
+    css: 'src/pages/trading-platforms.css',
+    api: ['GET /api/version', 'GET /api/providers/health'],
+  },
+  '/data/import-jobs': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Import Jobs',
+    file: 'src/pages/ImportJobsPage.jsx',
+    css: 'src/pages/import-jobs-page.css',
+    api: ['GET /api/imports/runs'],
+  },
+  '/data/data-elements': {
+    tier: 'free',
+    review: 'pending',
+    label: 'Elements',
+    file: 'src/pages/DataElementsPage.jsx',
+    css: 'src/pages/data-elements.css',
+    api: ['GET /api/watchlists', 'GET /api/market-data/freshness'],
+  },
   '/signals/signals-overview': {
     tier: 'premium',
     review: 'approved',
@@ -1368,4 +1430,5 @@ export function formatViewMeta(pathname) {
 }
 
 export default VIEW_META;
+
 

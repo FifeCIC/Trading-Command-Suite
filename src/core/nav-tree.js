@@ -146,6 +146,35 @@ export const NAV_TREE = {
       { id: 'symbols-ladder', label: 'Symbols Ladder', icon: '📈' },
       { id: 'singles-monitor', label: 'Single Symbol', icon: '🖥' },
       { id: 'scoring-activity-logs', label: 'Scoring Activity Logs', icon: '▤' },
+      // ⚠️ ADDED 2026-11-29. It was declared URL-only (`url-only-pending-polish`) and that declaration
+      // was a COPY-PASTE of a generic template, not a verdict — measured: all 38 URL-only pages carried
+      // the identical 365-character paragraph. Its data source is `live` and it reads the same
+      // `/api/scoring/ranked` family as its siblings above, so "not reviewed" was a stale label
+      // rather than a judgement. The nav entry makes the lineage visible; the page stays withheld until
+      // the owner looks at it, which is the same outcome the URL-only declaration gave.
+      { id: 'scoring-overview', label: 'Scoring Overview', icon: '🧮' },
+    ],
+  },
+  // ── Data area (/data/ prefix) ──
+  // ⚠️ THIS AREA HAD NO MENU ENTRY AT ALL UNTIL 2026-11-29. `DataAreaLandingPage` was the hub its own
+  // children link to (`/data/data-status`, `/data/sources`, `/data/import-jobs`, `/data/data-elements`),
+  // so four working pages formed a cluster with no door — the same defect as
+  // `/trading/portfolio-overview` in register row 318. Each was declared URL-only by a COPY-PASTED
+  // paragraph rather than a verdict. The landing page is a `static overview` with no API of its own,
+  // which is what a landing page is.
+  // ⚠️ The nav id must equal the URL's LAST SEGMENT, because the path is `/area/id` — hence
+  // `data-landing`, not `landing`.
+  data: {
+    label: 'Data',
+    views: [
+      // ⚠️ `area: { label, views: [{ id, label, icon }] }` — measured 2026-11-29: all 120 nav views
+      // carry `icon`, so it is part of the shape, not optional. Copied from the `scoring` block directly
+      // above, which is the canonical form.
+      { id: 'data-landing', label: 'Overview', icon: '🗂' },
+      { id: 'data-status', label: 'Market Data', icon: '📶' },
+      { id: 'sources', label: 'Sources', icon: '🔌' },
+      { id: 'import-jobs', label: 'Import Jobs', icon: '📥' },
+      { id: 'data-elements', label: 'Elements', icon: '🧩' },
     ],
   },
   // ── Signals area (/signals/ prefix) ──
