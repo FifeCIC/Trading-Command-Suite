@@ -164,4 +164,77 @@ describe('TradingStrategyService — activation ceiling gate (#905)', () => {
     await svc.update('bot-1', { cooldownMinutes: 10 });
     expect((svc as any).protocolHealth.measureProtocolCeiling).not.toHaveBeenCalled();
   });
+
+  /**
+   * #1275 — the FLOOR, which is the question the ceiling cannot ask.
+   *
+   * ⚠️ These assert a WARNING, not a refusal, and that is deliberate: the measured floor
+   * (`forex-session-v1-long` emits 8.391608% on 84.6% of readings) means a bot at bar 9 sits
+   * 0.6pp from trading noise, but blocking that bot is a trading-behaviour decision reserved in
+   * #1275. What must not happen is silence — which is what the operator had.
+   */
+  describe('#1275 — no-signal floor is reported at activation', () => {
+    const forex = {
+      slug: 'forex-session-v1-long',
+      ceilingPct: 27.3, ceilingRaw: 198, capacity: 715,
+      samples: 11945,
+      floorPct: 8.391608, floorRaw: 60, floorReadings: 10105, floorSharePct: 84.6,
+    };
+
+    it('WARNS when the bar sits AT the floor — equal trades noise', async () => {
+      const { svc, update } = makeService({ strategy: { ...doomedBot, minComposite: 8.391608 }, ceiling: forex });
+      (svc as any).logger = { warn: jest.fn(), log: jest.fn(), debug: jest.fn() };
+
+      await svc.toggle('bot-1');
+
+      // Reported, not refused — the box that refuses is #1275's open decision.
+      expect(update).toHaveBeenCalled();
+      const warned = (svc as any).logger.warn.mock.calls.map((c: any[]) => String(c[0])).join('\n');
+      expect(warned).toContain('#1275');
+      expect(warned).toContain('AT OR BELOW');
+      expect(warned).toContain('8.39');
+    });
+
+    it('WARNS when the bar is BELOW the floor, naming the negative margin', async () => {
+      const { svc } = makeService({ strategy: { ...doomedBot, minComposite: 0 }, ceiling: forex });
+      (svc as any).logger = { warn: jest.fn(), log: jest.fn(), debug: jest.fn() };
+
+      await svc.toggle('bot-1');
+
+      const warned = (svc as any).logger.warn.mock.calls.map((c: any[]) => String(c[0])).join('\n');
+      expect(warned).toContain('margin -8.39pp');
+    });
+
+    it('STAYS QUIET when the bar clears the floor', async () => {
+      const { svc } = makeService({ strategy: { ...doomedBot, minComposite: 10 }, ceiling: forex });
+      (svc as any).logger = { warn: jest.fn(), log: jest.fn(), debug: jest.fn() };
+
+      await svc.toggle('bot-1');
+
+      expect((svc as any).logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('STAYS QUIET when the floor was never measured — cannot judge is not a warning', async () => {
+      const unmeasured = { slug: 'forex-session-v1-long', ceilingPct: 27.3, ceilingRaw: 198, capacity: 715, samples: 11945, floorPct: null, floorRaw: null, floorReadings: 0, floorSharePct: null };
+      const { svc } = makeService({ strategy: doomedBot, ceiling: unmeasured });
+      (svc as any).logger = { warn: jest.fn(), log: jest.fn(), debug: jest.fn() };
+
+      await svc.toggle('bot-1');
+
+      expect((svc as any).logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('names the floor in the CEILING refusal detail, because a bar can be below both', async () => {
+      const lowFloor = { ...forex, ceilingPct: 5, ceilingRaw: 36, floorPct: 8.391608, floorRaw: 60 };
+      const { svc } = makeService({ strategy: doomedBot, ceiling: lowFloor });
+      (svc as any).logger = { warn: jest.fn(), log: jest.fn(), debug: jest.fn() };
+
+      const err: any = await svc.toggle('bot-1').catch((e) => e);
+
+      expect(err.code).toBe('TCS-TRADE-024');
+      expect(err.detail).toContain('floor 8.39%');
+      // The raw arithmetic survives, so the reader is not asked to trust a derived number.
+      expect(err.detail).toContain('raw 60 of 715');
+    });
+  });
 });

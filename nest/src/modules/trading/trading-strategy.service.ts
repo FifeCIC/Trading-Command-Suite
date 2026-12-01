@@ -86,6 +86,7 @@ import { normaliseBotName, botSlug } from './bot-slug';
 import { isFeedList } from './feed-scope';
 // #1085 — the quote-freshness refusal: a stale quote must not size an order (see the file header).
 import { checkQuoteFreshness, type QuoteFreshness } from '../../common/trading/quote-freshness';
+import { floorVerdict, floorMarginPct } from '../../common/trading/score-floor';
 // #1348 option A — a refusal that could not price an order becomes a COUNTED fault. The registry
 // depends only on the global database, so there is no cycle (the precedent is alerts/providers).
 import { FaultsService } from '../faults/faults.service';
@@ -2039,6 +2040,28 @@ export class TradingStrategyService {
     const bar = minComposite ?? BOT_BAR_DEFAULT;
     const measured = await this.protocolHealth.measureProtocolCeiling(protocolId);
     if (!measured || measured.samples < 10) return;
+
+    // ── #1275 — THE FLOOR IS REPORTED HERE, AND DELIBERATELY NOT ENFORCED ────────────────────────
+    // The ceiling asks "can this bar ever be reached?". Nothing asked the opposite: "is this bar
+    // above the score the protocol emits when it has NOTHING to say?". Measured 2026-11-14 —
+    // `forex-session-v1-long` emits 8.391608% on 84.6% of readings, and 12 of its 13 session bots
+    // run a bar of 9%: a 0.60pp margin between a bot and trading noise.
+    //
+    // ⚠️ WARN, NOT REFUSE. Whether a below-floor bot should be blocked from activating is a trading
+    // decision (it changes live behaviour) and it is reserved in #1275, so this records the fact
+    // where the operator will meet it and stops there. Escalating later is one branch here.
+    const floor = floorVerdict(measured.floorPct, bar);
+    if (floor === 'at-or-below-floor') {
+      const margin = floorMarginPct(measured.floorPct, bar);
+      this.logger.warn(
+        `[#1275] ${botName} (${measured.slug}): entry bar ${bar}% is AT OR BELOW the protocol's ` +
+          `no-signal floor ${measured.floorPct?.toFixed(2)}% ` +
+          `(raw ${measured.floorRaw} of ${measured.capacity}, ${measured.floorReadings} readings, ` +
+          `modal share ${measured.floorSharePct?.toFixed(1)}%; margin ${margin?.toFixed(2)}pp). ` +
+          `This bot trades the no-signal state on every bar that reaches the gate.`,
+      );
+    }
+
     if (measured.ceilingPct >= bar) return;
 
     throw new TcsNoticeException(
@@ -2053,10 +2076,16 @@ export class TradingStrategyService {
       {
         // The raw arithmetic is kept as the CAUSE text: the friendly message names the two
         // percentages, and this is the only place the underlying counts survive for a diagnosis.
+        // ⚠️ The floor is included whenever it was measured — a bar can be BOTH above the ceiling
+        // and below the floor, and omitting the floor made that row look merely unreachable.
         detail:
           `${botName} (${protocolId}): ceiling ${measured.ceilingPct.toFixed(1)}% ` +
           `(raw ${measured.ceilingRaw} of ${measured.capacity}) over ${measured.samples} readings; ` +
-          `minComposite ${bar}%`,
+          `minComposite ${bar}%` +
+          (measured.floorPct == null
+            ? `; floor not measured`
+            : `; floor ${measured.floorPct.toFixed(2)}% (raw ${measured.floorRaw} of ${measured.capacity}, ` +
+              `modal share ${measured.floorSharePct?.toFixed(1)}%)`),
       },
     );
   }

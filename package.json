@@ -1,6 +1,6 @@
 {
   "name": "tradingcs",
-  "version": "0.183.0",
+  "version": "0.184.0",
   "releaseStage": "alpha",
   "private": true,
   "license": "AGPL-3.0",
@@ -19,7 +19,13 @@
   "type": "module",
   "//overrides": "Security pins for TRANSITIVE packages, 2026-11-03. mermaid pulls dompurify; the advisory is a SAFE_FOR_TEMPLATES bypass fixed in 3.4.17. ⚠️ An override, not `npm audit fix`: that rewrote the whole lockfile (46 package versions here, 126 in nest/, incl. rolldown and jest 30.4->30.5) which is an unreviewed dependency upgrade, not a security patch. Remove an entry once the parent requires the patched version itself.",
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.4.17",
+    "mermaid": {
+      "katex": "^0.18.2"
+    },
+    "workbox-build": {
+      "glob": "^14.0.7"
+    }
   },
   "scripts": {
     "audit:webroot": "node scripts/audit-webroot-exposure.cjs",
@@ -225,7 +231,7 @@
     "react-grid-layout": "^2.2.4",
     "react-router-dom": "^7.18.3",
     "web-vitals": "^4.2.4",
-    "zod": "^3.23.8",
+    "zod": "^4.6.7",
     "zustand": "^4.5.5"
   },
   "devDependencies": {

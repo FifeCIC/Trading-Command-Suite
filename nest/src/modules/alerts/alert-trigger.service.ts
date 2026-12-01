@@ -15,6 +15,8 @@
  *  - weekend-gap-risk  — projected gap risk exceeds % of equity
  *  - earnings-proximity — earnings event within N hours
  *  - bridge-clock-skew — MT5 bridge clock-offset telemetry missing or implausible (#750)
+ *  - trade-disabled    — NO connected broker can place an order (#972/#1010)
+ *  - broker-trade-disabled — ONE connected broker refuses every order while another can trade (#1313)
  */
 
 import { Injectable, Logger, Optional, OnModuleInit } from '@nestjs/common';
@@ -110,6 +112,7 @@ export class AlertTriggerService implements OnModuleInit {
     'swap-accrual': 'trading',
     'margin-utilization': 'trading',
     'trade-disabled': 'trading',
+    'broker-trade-disabled': 'trading',
     'risk-daily-loss': 'trading',
     'risk-portfolio-risk': 'trading',
   };
@@ -143,6 +146,19 @@ export class AlertTriggerService implements OnModuleInit {
     // the bridges never dropped. So this needs its own trigger; folding it in would have made the
     // existing one lie about what it detects.
     'trade-disabled':    { enabled: true, cooldownSeconds: 900, severity: 'critical' },
+    // ── #1313, added 2026-12-01 ────────────────────────────────────────────────────────────────
+    // WHY THIS IS A SEPARATE KEY FROM `trade-disabled`: measured 2026-11-19, broker 3's terminal had
+    // AutoTrading off and refused EVERY order (`retcode 10027`) while broker 2 traded normally. The
+    // all-or-nothing check returns early as soon as ONE broker can trade, so the refusal was silent
+    // for as long as the terminal stayed off — every bot routed to broker 3 was dead and nothing said
+    // so. Keeping one key cannot express this: `trade-disabled` means "trading is impossible", and
+    // saying that while broker 2 fills orders would be a false alarm.
+    //
+    // DELIVERY (decided here, reversible): `warning` and NOT in ATTENTION_KEYS. Trading still
+    // happens through the working broker, so it earns an in-app alert but not the Windows channel
+    // that exists for "no order can be placed" — a toast that fires for a partial block trains the
+    // owner to dismiss the one that matters.
+    'broker-trade-disabled': { enabled: true, cooldownSeconds: 900, severity: 'warning' },
     // ── Risk-cap breaches (#1086, added 2026-10-07) ────────────────────────────────────────
     //
     // ── DECISION (2026-10-07, primary) ──
@@ -275,6 +291,7 @@ export class AlertTriggerService implements OnModuleInit {
         case 'bridge-clock-skew':  condition = await this.checkBridgeClockSkew(cfg); break;
         case 'symbol-silent':      condition = await this.checkSymbolSilent(cfg); break;
         case 'trade-disabled':     condition = await this.checkTradeDisabled(); break;
+        case 'broker-trade-disabled': condition = await this.checkBrokerTradeDisabled(); break;
         case 'risk-daily-loss':    condition = await this.checkRiskCapBreach('risk-daily-loss', cfg); break;
         case 'risk-portfolio-risk':condition = await this.checkRiskCapBreach('risk-portfolio-risk', cfg); break;
       }
@@ -504,6 +521,11 @@ export class AlertTriggerService implements OnModuleInit {
    * `terminal_info()` at all. Reporting a fault on an unreadable poll would be the same defect in
    * the opposite direction — absence of information published as a definite value — so an unknown
    * flag is skipped, and only a definite `false` triggers.
+   *
+   * ⚠️ THIS ANSWERS "CAN ANY BROKER TRADE", NOT "CAN THIS BROKER TRADE". The partial case — one
+   * bridge refuses everything while another works — is `checkBrokerTradeDisabled()` (#1313).
+   * Do not merge them: this one means trading is IMPOSSIBLE, and that word is false when a second
+   * account is filling orders.
    */
   private async checkTradeDisabled(): Promise<{ triggered: boolean; title: string; message: string; severity?: AlertSeverity } | null> {
     try {
@@ -556,6 +578,66 @@ export class AlertTriggerService implements OnModuleInit {
     } catch (err) {
       // Cannot read the state — that is not evidence trading is off, so it does not trigger.
       this.logger.warn(`trade-disabled check failed: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
+   * #1313 — ONE bridge is connected and refuses EVERY order, while another can trade.
+   *
+   * ⚠️ WHY `checkTradeDisabled()` CANNOT ANSWER THIS. Its predicate is `connected.some(canTrade)` —
+   * a true answer means "trading is possible", which is correct for its own question and silent for
+   * this one. Measured 2026-11-19: broker 3's terminal had AutoTrading off and every order routed to
+   * it was refused `retcode 10027`, while broker 2 traded normally. Nothing anywhere said so.
+   *
+   * THE THREE STATES, and the two that stay quiet:
+   *   all blocked  → `trade-disabled` fires; THIS ONE stays quiet (one cause, one alert)
+   *   some blocked → this fires, naming each blocked broker and its account
+   *   none blocked → quiet
+   *
+   * ⚠️ A `null` flag is NOT a block. `tradeAllowed` is null only when the bridge could not read
+   * `terminal_info()`, and publishing an unreadable poll as a definite fault is the defect this
+   * module exists to avoid — in the opposite direction.
+   */
+  private async checkBrokerTradeDisabled(): Promise<{ triggered: boolean; title: string; message: string; severity?: AlertSeverity } | null> {
+    try {
+      const brokers = await this.mt5Connection.getAllBrokerHealths();
+      if (!Array.isArray(brokers) || brokers.length === 0) return null; // nothing configured
+
+      const connected = brokers.filter((b: any) => b.health?.connected);
+      if (connected.length === 0) return null; // `mt5-disconnected` owns that case
+
+      const blocked = (b: any) =>
+        b.health?.tradeAllowed === false || b.health?.tradeapiDisabled === true;
+      const canTrade = (b: any) =>
+        b.health?.tradeAllowed === true && b.health?.tradeapiDisabled !== true;
+
+      const dead = connected.filter(blocked);
+      // No definite block, or no survivor to route around it — the all-or-nothing key owns that.
+      if (dead.length === 0 || !connected.some(canTrade)) return { triggered: false, title: '', message: '' };
+
+      // ⚠️ STABLE TITLE — it is the alert's identity in a list and a notification body. The broker
+      // ids go in the MESSAGE, because a title that changes with the broker count splits one
+      // recurring fault into several rows.
+      const detail = dead.map((b: any) => {
+        const parts: string[] = [];
+        if (b.health?.tradeAllowed === false) parts.push('AutoTrading off');
+        if (b.health?.tradeapiDisabled === true) parts.push('API trade path disabled');
+        const account = b.health?.account ? `, account ${b.health.account}` : '';
+        return `broker ${b.brokerId} (${b.server ?? '?'}${account}): ${parts.join(' + ')}`;
+      });
+
+      return {
+        triggered: true,
+        title: 'A Broker Cannot Trade — its orders will be refused',
+        message:
+          `${detail.join('; ')}. The bridge reports CONNECTED, and another broker can trade, so ` +
+          `nothing else reports this. Every bot routed to the blocked broker above is dead until ` +
+          `AutoTrading is switched on in that MT5 terminal.`,
+      };
+    } catch (err) {
+      // Cannot read the state — that is not evidence a broker is blocked, so it does not trigger.
+      this.logger.warn(`broker-trade-disabled check failed: ${(err as Error).message}`);
       return null;
     }
   }

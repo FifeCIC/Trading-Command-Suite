@@ -550,6 +550,30 @@ export class ProtocolHealthService implements OnApplicationBootstrap {
     ceilingRaw: number;
     capacity: number;
     samples: number;
+    /**
+     * #1275 — the FLOOR, measured from the same population as the ceiling above.
+     *
+     * "What does this protocol emit when nothing is happening?" — the modal score, which is NOT 0.
+     * Measured 2026-11-14: `forex-session-v1-long` produced 8.391608% (raw 60 of 715) on 84.6% of
+     * 11,945 readings. A bot bar at or below it trades the no-signal state on every bar.
+     *
+     * ⚠️ `null` means NEVER MEASURED, and must never be read as a floor of zero — see
+     * `common/trading/score-floor.ts`, which owns the comparison and refuses to compare a null.
+     * ⚠️ Same window and table as the ceiling on purpose (`score`, all history): a floor measured
+     * over a different window than the ceiling is not comparable with it, and this repo has already
+     * paid for that mistake (#1116).
+     * ⚠️ AND THAT BASIS IS NOT THE ONE #1275's TABLE USED. Measured 2026-12-01: #1275 read a
+     * **3-day `score_snapshot`** window, while this reads all-history `score`. For
+     * `forex-session-v1-long` they agree (raw 60 of 715 → 8.3916%); for `probe-1dir-rsi-long` they do
+     * NOT (all-history modal **0 of 140 = 0.00%**, 171 of 172 readings; #1275's 3-day table said
+     * 57.14%). Two numbers, two populations — not a disagreement, and not interchangeable. A
+     * LIVE-window floor is a separate measurement; until it exists, read `floorSharePct` and
+     * `samples` before treating this as a statement about today.
+     */
+    floorPct: number | null;
+    floorRaw: number | null;
+    floorReadings: number;
+    floorSharePct: number | null;
   } | null> {
     if (!this.prisma?.isAvailable || !protocolIdOrSlug) return null;
     try {
@@ -576,12 +600,42 @@ export class ProtocolHealthService implements OnApplicationBootstrap {
       );
       const r = rows?.[0];
       if (!r || r.ceilingPct == null) return null;
+
+      // ── The floor (#1275) — the MODE of the same population, not a single reading ─────────────
+      // MySQL has no MODE(), so this is a grouped count ordered by frequency. It is deliberately a
+      // second query rather than a window function: folding both into one statement would make a
+      // failure of either look like "no history", and cannot-judge must not render as a floor.
+      const floorRows: any[] = await this.prisma.$queryRawUnsafe(
+        `SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(s.breakdown, '$.rawComposite')) AS DECIMAL(10,2)) AS floorRaw,
+                CAST(JSON_UNQUOTE(JSON_EXTRACT(s.breakdown, '$.configuredSignalMax')) AS DECIMAL(10,2)) AS capacity,
+                COUNT(*) AS readings
+           FROM score s
+          WHERE s.strategyId COLLATE utf8mb4_0900_ai_ci = ? COLLATE utf8mb4_0900_ai_ci
+          GROUP BY floorRaw, capacity
+          ORDER BY readings DESC
+          LIMIT 1`,
+        slug,
+      );
+      const f = floorRows?.[0];
+      const samples = Number(r.samples) || 0;
+      const floorRaw = f?.floorRaw == null ? null : Number(f.floorRaw);
+      const floorCapacity = f?.capacity == null ? null : Number(f.capacity);
+      const floorReadings = Number(f?.readings ?? 0);
+      const floorPct =
+        floorRaw == null || !floorCapacity || !Number.isFinite(floorCapacity)
+          ? null
+          : (floorRaw / floorCapacity) * 100;
+
       return {
         slug,
         ceilingPct: Number(r.ceilingPct),
         ceilingRaw: Number(r.ceilingRaw),
         capacity: Number(r.capacity),
-        samples: Number(r.samples),
+        samples,
+        floorPct,
+        floorRaw,
+        floorReadings,
+        floorSharePct: floorPct == null || samples <= 0 ? null : (floorReadings / samples) * 100,
       };
     } catch (err) {
       this.logger.warn(

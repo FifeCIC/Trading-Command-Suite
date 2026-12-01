@@ -37,7 +37,8 @@
  *   · data-staleness       — the bar path is delivering nothing new
  *   · symbol-silent        — scoring works, execution never happens: a broken path
  *   · trade-disabled       — order placement is refused
- * Everything else (P&L, margin, earnings, market hours, swap, gap risk) is the market being the market.
+ *   · broker-trade-disabled — order placement is refused for ONE broker, which is the same broken
+ *                             path for every bot routed to it (#1313)
  */
 export const FAULT_WORTHY_TRIGGERS = new Set([
   'mt5-disconnected',
@@ -46,6 +47,7 @@ export const FAULT_WORTHY_TRIGGERS = new Set([
   'data-staleness',
   'symbol-silent',
   'trade-disabled',
+  'broker-trade-disabled',
 ]);
 
 /** Kept as a function so the classification is one call site and can be tested in both directions. */

@@ -51,7 +51,9 @@ describe('#972/#1010 — trade-disabled', () => {
   });
 
   it('STAYS SILENT when one broker can trade — even if the other cannot', async () => {
-    // ⚠️ The direction that stops "one broken broker" reading as "trading is off".
+    // ⚠️ The direction that stops "one broken broker" reading as "trading is OFF". That word is
+    // false while a second account fills orders, and a false alarm here spends the channel this
+    // alert exists to win. The PARTIAL case is reported by `broker-trade-disabled` (#1313) below.
     const { svc } = serviceWith([
       up(2, { tradeAllowed: false, tradeapiDisabled: false }),
       up(3, { tradeAllowed: true, tradeapiDisabled: false }),
@@ -101,6 +103,100 @@ describe('#972/#1010 — trade-disabled', () => {
       notifications as any,
     );
     expect(await check(svc)()).toBeNull();
+  });
+});
+
+describe('#1313 — broker-trade-disabled (ONE broker refuses, another works)', () => {
+  const checkBroker = (service: AlertTriggerService) => (service as any).checkBrokerTradeDisabled.bind(service);
+
+  it('FIRES when one connected broker is blocked and another can trade — naming the blocked one', async () => {
+    // ⚠️ THE MEASURED OUTAGE, 2026-11-19: broker 3's terminal had AutoTrading off and refused every
+    // order (retcode 10027) for as long as it stayed off, while broker 2 filled orders. The
+    // all-or-nothing check cannot see this, which is why the whole event was silent.
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: true, tradeapiDisabled: false, account: 10011309743 }),
+      up(3, { tradeAllowed: false, tradeapiDisabled: false, account: 62148195 }),
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(true);
+    expect(r?.message).toContain('broker 3');
+    expect(r?.message).toContain('AutoTrading off');
+    // The blocked broker must not be named as the one that is fine.
+    expect(r?.message).not.toContain('broker 2');
+    // The fact that makes the alert necessary: the bridge is UP, so nothing else reports it.
+    expect(r?.message).toContain('CONNECTED');
+  });
+
+  it('FIRES on the API trade path too — the second flag is independent of the terminal button', async () => {
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: true, tradeapiDisabled: false }),
+      up(3, { tradeAllowed: true, tradeapiDisabled: true }),
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(true);
+    expect(r?.message).toContain('API trade path disabled');
+  });
+
+  it('STAYS SILENT when NO broker can trade — that is trade-disabled_s case, not this one', async () => {
+    // ⚠️ Direction that stops one cause producing two alerts. The severe case is already reported,
+    // critically, by `trade-disabled`; repeating it here would split one fault across two codes.
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: false, tradeapiDisabled: false }),
+      up(3, { tradeAllowed: false, tradeapiDisabled: false }),
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(false);
+  });
+
+  it('STAYS SILENT when no broker is blocked', async () => {
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: true, tradeapiDisabled: false }),
+      up(3, { tradeAllowed: true, tradeapiDisabled: false }),
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(false);
+  });
+
+  it('STAYS SILENT when a flag is UNKNOWN (null) — unknown is not blocked', async () => {
+    // The inverse defect: an unreadable poll published as a definite fault.
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: true, tradeapiDisabled: false }),
+      up(3, { tradeAllowed: null, tradeapiDisabled: null }),
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(false);
+  });
+
+  it('STAYS SILENT when the blocked broker is DISCONNECTED — that is mt5-disconnected, not this', async () => {
+    const { svc } = serviceWith([
+      up(2, { tradeAllowed: true, tradeapiDisabled: false }),
+      { brokerId: 3, server: '?', reachable: false, health: null },
+    ]);
+    const r = await checkBroker(svc)();
+    expect(r?.triggered).toBe(false);
+  });
+
+  it('STAYS SILENT (null) when the bridge health query throws — cannot judge is not a fault', async () => {
+    const svc = new AlertTriggerService(
+      { addAlert: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      { getAllBrokerHealths: async () => { throw new Error('bridge down'); } } as any,
+      { send: jest.fn() } as any,
+    );
+    expect(await checkBroker(svc)()).toBeNull();
+  });
+
+  it('is NOT an attention key — a partial block must not spend the Windows channel', async () => {
+    const keys = (new (AlertTriggerService as any)(
+      { addAlert: jest.fn() } as any, {} as any, {} as any,
+      { getAllBrokerHealths: async () => [] } as any,
+      { send: jest.fn() } as any,
+    ) as any).ATTENTION_KEYS as Set<string>;
+
+    // ⚠️ Trading still happens through the working broker, so this earns an in-app row and not a
+    // toast. If this ever becomes true, the decision in the trigger config has been reversed.
+    expect(keys.has('broker-trade-disabled')).toBe(false);
   });
 });
 
