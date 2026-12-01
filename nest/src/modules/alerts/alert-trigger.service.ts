@@ -27,6 +27,7 @@ import { NotificationService } from '../notifications/notifications.service';
 import { PrismaService } from '../../database/prisma.service';
 import { stalenessReport, stalenessMessage } from '../../common/alerts/data-staleness';
 import { pnlBreaches, worstBreach, pnlAlertMessage } from '../../common/alerts/pnl-alert';
+import { summariseSilentSymbols, silentSymbolLine } from '../../common/alerts/symbol-silent';
 // ⚠️ THE CANONICAL BAR LENGTH, not a second map. A local `{ '5m': 5 }` here would be a copy of a
 // fact the repo already owns, and only one of the copies would get the next fix.
 import { BAR_LENGTH_MS } from '../../common/utils/timeframe';
@@ -1124,12 +1125,24 @@ export class AlertTriggerService implements OnModuleInit {
           WHERE decision = 'BLOCKED' AND timestamp >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
           GROUP BY UPPER(symbol)`,
       );
+      // ── WHICH STAGE STOPPED IT (#1318, measured 2026-12-01) ────────────────────────────────────
+      // `updatedAt`, not `createdAt`: a live entry keeps its original `createdAt` while every
+      // re-signal refreshes `updatedAt`, so the older column answers "when did this pair first
+      // signal" and would report a currently-firing symbol as silent. Measured case — EURUSD had
+      // 1,410 scores and ZERO queue rows in the window, and the alert told it its path was broken.
+      // Nothing was ever put on the path, so nothing could break.
+      const queuedRows = await this.prisma.$queryRawUnsafe<Array<{ sym: string; n: bigint }>>(
+        `SELECT UPPER(symbol) sym, COUNT(*) n FROM strategy_signal_queue
+          WHERE updatedAt >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
+          GROUP BY UPPER(symbol)`,
+      );
 
       const toMap = <T extends { sym: string }>(rows: T[]) =>
         Object.fromEntries(rows.map((r) => [String(r.sym).toUpperCase(), r]));
       const S = toMap(scores);
       const E = toMap(executed);
       const B = toMap(blocked);
+      const Q = toMap(queuedRows);
 
       // ⚠️ THE BLIND SPOT, MADE COUNTABLE (#1245 follow-up). This trigger can only judge a symbol it
       // can SEE, and the score window is ~4.4 h (the per-pair throttle). A symbol that stopped being
@@ -1149,18 +1162,18 @@ export class AlertTriggerService implements OnModuleInit {
           executed: Number(E[sym]?.n ?? 0),
           blocked: Number(B[sym]?.n ?? 0),
           reason: B[sym]?.reason ?? null,
+          queued: Number(Q[sym]?.n ?? 0),
         }))
         .filter((x) => x.scores >= minScores && x.executed === 0)
         .sort((a, b) => b.scores - a.scores);
 
       if (silent.length === 0) return { triggered: false, title: '', message: '' };
 
-      const detail = silent
-        .slice(0, 6)
-        .map((x) =>
-          `${x.sym} (${x.scores} scores, ${x.executed} trades${x.blocked ? `, blocked ${x.blocked}× — ${x.reason}` : ', never blocked'})`,
-        )
-        .join('; ');
+      // ⚠️ THE STAGE DECIDES THE SENTENCE (#1318). "Never signalled" and "enqueued and stopped" are
+      // different diagnoses; the previous wording explained BOTH as "a broken PATH", which the queue
+      // count disproves for the first group. `summariseSilentSymbols()` owns the distinction.
+      const summary = summariseSilentSymbols(silent);
+      const detail = silent.slice(0, 6).map(silentSymbolLine).join('; ');
 
       return {
         triggered: true,
@@ -1176,7 +1189,7 @@ export class AlertTriggerService implements OnModuleInit {
             : `Scored ${minScores}+ times `) +
           `and produced ZERO executions in 24h: ${detail}` +
           (silent.length > 6 ? `; +${silent.length - 6} more` : '') +
-          '. A symbol that is scored continuously and never trades is usually a broken PATH, not a quiet market.' +
+          (summary.conclusion ? ` ${summary.conclusion}` : '') +
           (scoreWindowHours > 0 && scoreWindowHours < 20
             ? ' ⚠️ The score window is shorter than the execution window because the score table is throttled' +
               ' per pair — a symbol that stopped scoring more than that ago cannot appear here at all.'
@@ -1188,7 +1201,9 @@ export class AlertTriggerService implements OnModuleInit {
           (unassessed > 0
             ? ` ⚠️ ${unassessed} bot symbol(s) produced no scores at all in that window and could not be assessed either way.`
             : ''),
-        severity: 'warning' as AlertSeverity,
+        // `warning` only when something reached the path and stopped; `info` when every silent
+        // symbol simply never cleared its bar.
+        severity: summary.severity as AlertSeverity,
       };
     } catch (err) {
       // An unreadable count must NOT read as "no silent symbols" — that is the defect this
