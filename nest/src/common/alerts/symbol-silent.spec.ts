@@ -2,10 +2,11 @@
  * symbol-silent.spec.ts — the stage a silent symbol stopped at, and the claim the message may make.
  *
  * ⚠️ THE CASE THAT MATTERS IS `queued: 0`. The live alert told EURUSD its path was "usually broken"
- * without ever measuring whether anything was queued; measured 2026-12-01, EURUSD had **1,410 scores,
- * 125 `OBSERVED … STRONG_BUY` rows and 0 queue entries** — so the message must name the stage and must
- * NOT explain it. Both failure directions are asserted: a broken-path claim on no evidence, and the
- * opposite error of inventing a benign "the bar was just too high".
+ * without ever measuring whether anything was queued. Measured 2026-12-01: EURUSD had zero queue rows
+ * and **only** `OBSERVED` decision rows — which are ladder envelopes with no bot attached (#971), so
+ * they are not evidence about the bot path either. The message must name the stage, must not claim a
+ * broken path on no evidence, and must not cite `OBSERVED` rows as if they were bot signals.
+ * Measured reason for EURUSD, from `protocol_score_status`: `no-data` (0 of 7 scored) and `no-symbols`.
  */
 import {
   silentStage,
@@ -65,14 +66,16 @@ describe('summariseSilentSymbols', () => {
     expect(s.severity).toBe('warning');
   });
 
-  it('⚠️ makes NO cause claim when nothing was ever queued — the measured EURUSD case', () => {
+  it('⚠️ makes NO cause claim when nothing was ever queued — and points at protocol_score_status', () => {
     const s = summariseSilentSymbols([row()]);
     // Names the stage...
-    expect(s.conclusion).toContain('upstream of the queue');
-    expect(s.conclusion).toContain('Signals ARE observed');
-    // ...and does not invent either explanation.
+    expect(s.conclusion).toContain('nothing reached a pre-trade gate');
+    expect(s.conclusion).toContain('protocol_score_status');
+    // ...warns that OBSERVED rows are not bot signals...
+    expect(s.conclusion).toContain('ladder envelopes with no bot attached');
+    // ...and invents neither explanation.
     expect(s.conclusion).not.toContain('entry bar');
-    expect(s.conclusion).not.toContain('quiet market,');
+    expect(s.conclusion).not.toContain('broken PATH');
   });
 
   it('keeps warning severity for BOTH stages — an unexplained break is not softened to info', () => {
@@ -83,13 +86,13 @@ describe('summariseSilentSymbols', () => {
   it('points at consumption, not at enqueueing, for the enqueued group', () => {
     const s = summariseSilentSymbols([row({ queued: 4 })]);
     expect(s.conclusion).toContain('nothing consumed it');
-    expect(s.conclusion).not.toContain('upstream of the queue');
+    expect(s.conclusion).not.toContain('nothing reached a pre-trade gate');
   });
 
   it('states BOTH stages when both exist, so neither group is mis-explained', () => {
     const s = summariseSilentSymbols([row({ sym: 'A' }), row({ sym: 'B', queued: 1 })]);
     expect(s.conclusion).toContain('nothing consumed it');
-    expect(s.conclusion).toContain('upstream of the queue');
+    expect(s.conclusion).toContain('nothing reached a pre-trade gate');
   });
 
   it('an empty set has no conclusion to make', () => {

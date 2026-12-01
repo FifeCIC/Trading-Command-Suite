@@ -13,19 +13,23 @@
  *   decision_log BLOCKED / EXECUTED:        0 / 0
  *   strategy_signal_queue rows, 24h:        0 (newest 2026-11-05)
  *
- * ⇒ **A strong signal was OBSERVED and nothing was enqueued.** So the break sits between the scan
- * path and the queue — not at a pre-trade gate, and *not* at the score threshold. `strategy_signal_queue`
- * is written on an enqueue, so zero rows means nothing was ever put on the path.
+ * ⇒ **A strong signal was OBSERVED and nothing was enqueued — BUT THAT OBSERVED ROW IS NOT EVIDENCE
+ * ABOUT THE BOT PATH.** `decision_log` `OBSERVED` means *nothing consumes this row* (#971): it is a
+ * ladder envelope built by `buildBestLadder`, which scores protocols **with no bot attached** for the
+ * public signal feed. Measured 2026-12-01: **3,857 of 3,857** OBSERVED rows in 24h carried an empty
+ * `strategyId`.
  *
- * ⚠️ **THE FIRST VERSION OF THIS FILE SAID "the score never cleared the bar", AND THAT WAS WRONG.**
- * It was inferred from the queue count alone, before `decision_log` was read; the `OBSERVED` row with
- * `composite=126 signal=STRONG_BUY` disproves it. The distinction that survives is the one the data
- * supports: **enqueued and stopped** vs **never enqueued** — and this module says which, and refuses
- * to explain the second, because nothing measured why.
+ * ⚠️ **AND THAT CORRECTS MY SECOND READING.** The first draft of this file said "the score never
+ * cleared the bar" (inferred from the queue count alone). The second said "a strong signal WAS
+ * observed, so this is not simply a quiet market" — inferred from OBSERVED rows that turn out to be
+ * the ladder. **Both were guesses wearing a measurement's clothes.** What the data actually says is in
+ * `protocol_score_status`, which records the reason per protocol: EURUSD's `dxy-sensitivity-v1-long`
+ * was **`no-data`** (7 symbols resolved, **0** scored) and `eurusd-macro-v1-long` was
+ * **`no-symbols`**, while `forex-session-v1-long` was **`scoring`** (8 of 15 directional) — which is
+ * exactly the protocol whose symbols DO get queue rows.
  *
- * ⇒ **Absence of a block does not mean the path broke, and presence of a signal does not mean it was
- * queued.** Those are different diagnoses and they lead to different actions, so the message must not
- * merge them — and it must not invent a cause for the group it cannot explain.
+ * ⇒ The alert can state the stage (nothing was enqueued, so no gate was reached) and must point the
+ * reader at `protocol_score_status` for the reason. It must NOT explain the absence itself.
  */
 
 export type SilentStage =
@@ -93,7 +97,7 @@ export function summariseSilentSymbols(rows: SilentSymbolRow[]): SilentSummary {
   }
   if (neverSignalled.length > 0) {
     parts.push(
-      'No queue entry was written in the window, so nothing reached a pre-trade gate: the path stops upstream of the queue. Signals ARE observed for these symbols, so this is not simply a quiet market — and this alert cannot say why enqueueing did not happen.',
+      'No queue entry was written in the window, so nothing reached a pre-trade gate. ⚠️ `OBSERVED` rows in decision_log are NOT evidence against that — they are ladder envelopes with no bot attached (#971). Read `protocol_score_status` for the protocol\'s own reason; `no-data` and `no-symbols` are the usual ones.',
     );
   }
 
