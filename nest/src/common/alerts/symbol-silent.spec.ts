@@ -2,8 +2,10 @@
  * symbol-silent.spec.ts — the stage a silent symbol stopped at, and the claim the message may make.
  *
  * ⚠️ THE CASE THAT MATTERS IS `queued: 0`. The live alert told EURUSD its path was "usually broken"
- * while it had produced **1,410 scores and 0 queue entries in the same window** — nothing was ever
- * put on the path, so nothing could break. Asserting the ABSENCE of that sentence is the guard.
+ * without ever measuring whether anything was queued; measured 2026-12-01, EURUSD had **1,410 scores,
+ * 125 `OBSERVED … STRONG_BUY` rows and 0 queue entries** — so the message must name the stage and must
+ * NOT explain it. Both failure directions are asserted: a broken-path claim on no evidence, and the
+ * opposite error of inventing a benign "the bar was just too high".
  */
 import {
   silentStage,
@@ -63,29 +65,35 @@ describe('summariseSilentSymbols', () => {
     expect(s.severity).toBe('warning');
   });
 
-  it('⚠️ NEVER claims a broken path when nothing was ever queued — the measured EURUSD case', () => {
+  it('⚠️ makes NO cause claim when nothing was ever queued — the measured EURUSD case', () => {
     const s = summariseSilentSymbols([row()]);
-    expect(s.severity).toBe('info');
-    expect(s.conclusion).not.toContain('broken PATH');
-    expect(s.conclusion).toContain('never cleared its bot');
+    // Names the stage...
+    expect(s.conclusion).toContain('upstream of the queue');
+    expect(s.conclusion).toContain('Signals ARE observed');
+    // ...and does not invent either explanation.
+    expect(s.conclusion).not.toContain('entry bar');
+    expect(s.conclusion).not.toContain('quiet market,');
   });
 
-  it('says "broken PATH" only for the enqueued-and-stopped group', () => {
+  it('keeps warning severity for BOTH stages — an unexplained break is not softened to info', () => {
+    expect(summariseSilentSymbols([row()]).severity).toBe('warning');
+    expect(summariseSilentSymbols([row({ queued: 2 })]).severity).toBe('warning');
+  });
+
+  it('points at consumption, not at enqueueing, for the enqueued group', () => {
     const s = summariseSilentSymbols([row({ queued: 4 })]);
-    expect(s.severity).toBe('warning');
-    expect(s.conclusion).toContain('broken PATH');
-    expect(s.conclusion).not.toContain('never cleared its bot');
+    expect(s.conclusion).toContain('nothing consumed it');
+    expect(s.conclusion).not.toContain('upstream of the queue');
   });
 
-  it('states BOTH causes when both exist, so neither group is mis-explained', () => {
+  it('states BOTH stages when both exist, so neither group is mis-explained', () => {
     const s = summariseSilentSymbols([row({ sym: 'A' }), row({ sym: 'B', queued: 1 })]);
-    expect(s.conclusion).toContain('broken PATH');
-    expect(s.conclusion).toContain('never cleared its bot');
+    expect(s.conclusion).toContain('nothing consumed it');
+    expect(s.conclusion).toContain('upstream of the queue');
   });
 
   it('an empty set has no conclusion to make', () => {
     const s = summariseSilentSymbols([]);
     expect(s.conclusion).toBe('');
-    expect(s.severity).toBe('info');
   });
 });

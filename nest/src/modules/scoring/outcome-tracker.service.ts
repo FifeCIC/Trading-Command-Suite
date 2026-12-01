@@ -483,6 +483,7 @@ export class OutcomeTrackerService {
     this.maturationDraining = true;
     const tickStart = Date.now();
     const backlogBefore = await this.countMaturableBacklog();
+    const actionableBefore = await this.countActionableBacklog(tickStart);
     let visited = 0;
     let filled = 0;
     let finalised = 0;
@@ -524,12 +525,16 @@ export class OutcomeTrackerService {
       if (visited === 0) return 0; // quiet when there is nothing to do
 
       const backlogAfter = await this.countMaturableBacklog();
+      // #1312 option C — BOTH populations, because `backlog` alone reads as "the batch could have
+      // drained this". They are not the same set: one includes rows parked on a horizon not yet due.
+      const actionableAfter = await this.countActionableBacklog(Date.now());
       // ONE summary per tick, in BOTH logs: stdout via the Nest logger, and the canonical
       // `tcs-<date>.log` via SystemLogService — the absence of this line from the canonical
       // log is why the starvation went unnoticed (#1099 acceptance 3).
       const summary =
         `Outcome maturation tick: visited ${visited}, filled ${filled}, finalised ${finalised} ` +
-        `in ${passes} pass(es) — backlog ${backlogBefore ?? '?'} -> ${backlogAfter ?? '?'}`;
+        `in ${passes} pass(es) — backlog ${backlogBefore ?? '?'} -> ${backlogAfter ?? '?'} ` +
+        `(actionable ${actionableBefore ?? '?'} -> ${actionableAfter ?? '?'})`;
       this.logger.log(summary);
       this.syslog?.info('OutcomeTrackerService', summary, 'scoring');
       if (saturated && visited >= MATURATION_MAX_ROWS_PER_TICK) {
@@ -610,16 +615,13 @@ export class OutcomeTrackerService {
     // actionable rows rather than parked ones.
     //
     // `gracePassed` (25h) still finalises rows that can never fill, so nothing is stranded.
-    const baseWhere = {
-      outcomeComputedAt: null,
-      predictedAt: { lte: new Date(now - 15 * 60 * 1000) },
-      OR: [
-        { predictedAt: { lte: new Date(now - 15 * 60 * 1000) }, priceT15m: null },
-        { predictedAt: { lte: new Date(now - 60 * 60 * 1000) }, priceT1h: null },
-        { predictedAt: { lte: new Date(now - 4 * 60 * 60 * 1000) }, priceT4h: null },
-        { predictedAt: { lte: new Date(now - 24 * 60 * 60 * 1000) }, priceT24h: null },
-      ],
-    };
+    //
+    // ⚠️ #1312 — THE PREDICATE IS NOW ONE METHOD, because "backlog" and "actionable" are DIFFERENT
+    // POPULATIONS. `countMaturableBacklog()` uses `outcomeComputedAt IS NULL AND predictedAt <= now-15m`,
+    // which includes a row parked on its T+24h horizon; this predicate excludes it. Reporting only the
+    // larger number invites the reader to assume the batch could have drained it — measured 2026-11-19,
+    // they differed by 62 rows on a 43,630-row queue. One definition, used by the pass AND the count.
+    const baseWhere = this.maturationWhere(now);
     // The cursor is ADDITIVE: same predicate, plus "strictly after the row I last looked at".
     // `id` breaks the tie because one prediction fans out to a row per directive (#1312).
     const where = after
@@ -750,6 +752,40 @@ export class OutcomeTrackerService {
     return this.prisma.directiveOutcome
       .count({ where: { outcomeComputedAt: null, predictedAt: { lte: new Date(Date.now() - 15 * 60 * 1000) } } })
       .catch(() => null);
+  }
+
+  /**
+   * #1312 option C — the count the PASS would actually draw from, which is NOT `countMaturableBacklog()`.
+   *
+   * ⚠️ TWO NAMES FOR TWO POPULATIONS. `countMaturableBacklog()` includes every unfinalised row past the
+   * 15-minute gate, including rows parked on a horizon that is not due yet. The pass draws only rows with
+   * a DUE, still-null horizon (`maturationWhere()`). Reporting only the larger number reads as "the batch
+   * could have drained this", which is the mistake the word `drained` already made (#1312 §2).
+   */
+  private async countActionableBacklog(nowMs: number): Promise<number | null> {
+    return this.prisma.directiveOutcome
+      .count({ where: this.maturationWhere(nowMs) })
+      .catch(() => null);
+  }
+
+  /**
+   * The ONE definition of "this row can progress right now" — used by the pass AND by the count.
+   *
+   * ⚠️ A second copy of this predicate would drift, and only one copy would get the next fix; that is
+   * how `backlog` and `actionable` became two numbers the summary presented as one.
+   */
+  private maturationWhere(nowMs: number) {
+    const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60 * 1000);
+    return {
+      outcomeComputedAt: null,
+      predictedAt: { lte: at(15) },
+      OR: [
+        { predictedAt: { lte: at(15) }, priceT15m: null },
+        { predictedAt: { lte: at(60) }, priceT1h: null },
+        { predictedAt: { lte: at(4 * 60) }, priceT4h: null },
+        { predictedAt: { lte: at(24 * 60) }, priceT24h: null },
+      ],
+    };
   }
 
   /**

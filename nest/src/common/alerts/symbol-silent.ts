@@ -9,17 +9,23 @@
  * Measured 2026-12-01 for EURUSD (the symbol the live `TCS-ALERT-SYMBOL-SILENT` fault names first):
  *
  *   score rows in ~8.5h:                    1,410
- *   strategy_signal_queue rows created:     0 in 24h (newest 2026-11-05)
- *   decision_log EXECUTED:                  0
- *   decision_log BLOCKED:                   0   → the alert printed "never blocked"
+ *   decision_log OBSERVED:                  125  — `dxy-sensitivity-v1-long: composite=126 signal=STRONG_BUY`
+ *   decision_log BLOCKED / EXECUTED:        0 / 0
+ *   strategy_signal_queue rows, 24h:        0 (newest 2026-11-05)
  *
- * `strategy_signal_queue` is written on a SIGNAL, so zero queue rows means **the score never cleared
- * the bot's bar**. No gate was ever reached because there was nothing to gate. The path is not broken;
- * the threshold was not met — which is a strategy/market observation, not a fault.
+ * ⇒ **A strong signal was OBSERVED and nothing was enqueued.** So the break sits between the scan
+ * path and the queue — not at a pre-trade gate, and *not* at the score threshold. `strategy_signal_queue`
+ * is written on an enqueue, so zero rows means nothing was ever put on the path.
  *
- * ⇒ **Absence of a block does not mean the path broke.** It can mean nothing was ever put on the path.
- * Those are different diagnoses and they lead to different actions, so the message must not merge
- * them, and a symbol with no queue entry must never be told it has a broken path.
+ * ⚠️ **THE FIRST VERSION OF THIS FILE SAID "the score never cleared the bar", AND THAT WAS WRONG.**
+ * It was inferred from the queue count alone, before `decision_log` was read; the `OBSERVED` row with
+ * `composite=126 signal=STRONG_BUY` disproves it. The distinction that survives is the one the data
+ * supports: **enqueued and stopped** vs **never enqueued** — and this module says which, and refuses
+ * to explain the second, because nothing measured why.
+ *
+ * ⇒ **Absence of a block does not mean the path broke, and presence of a signal does not mean it was
+ * queued.** Those are different diagnoses and they lead to different actions, so the message must not
+ * merge them — and it must not invent a cause for the group it cannot explain.
  */
 
 export type SilentStage =
@@ -60,9 +66,9 @@ export function silentSymbolLine(row: SilentSymbolRow): string {
 export interface SilentSummary {
   stalled: SilentSymbolRow[];
   neverSignalled: SilentSymbolRow[];
-  /** `warning` only when something actually reached the path and stopped. */
+  /** Severity for the alert row. */
   severity: 'warning' | 'info';
-  /** The closing sentence(s). Written so it cannot assert a broken path nothing measured. */
+  /** The closing sentence(s). Written so it cannot assert a cause nothing measured. */
   conclusion: string;
 }
 
@@ -71,6 +77,9 @@ export interface SilentSummary {
  *
  * ⚠️ The conclusion is the whole point. A message that lists two different stages and then explains
  * both as "a broken path" is worse than one that lists none, because the reader stops looking.
+ * ⚠️ And the group with NO queue entry gets no cause at all: measured 2026-12-01, EURUSD was
+ * `OBSERVED … signal=STRONG_BUY` 125 times and enqueued zero times, so "the bar was too high" and
+ * "enqueueing is broken" are both consistent with the evidence. Naming either would be a guess.
  */
 export function summariseSilentSymbols(rows: SilentSymbolRow[]): SilentSummary {
   const stalled = rows.filter((r) => silentStage(r) === 'enqueued-never-executed');
@@ -79,19 +88,22 @@ export function summariseSilentSymbols(rows: SilentSymbolRow[]): SilentSummary {
   const parts: string[] = [];
   if (stalled.length > 0) {
     parts.push(
-      'Enqueued but never executed is usually a broken PATH, not a quiet market — a queue entry existed and nothing consumed it.',
+      'Enqueued but never executed: a queue entry existed and nothing consumed it — that is the stage to look at first.',
     );
   }
   if (neverSignalled.length > 0) {
     parts.push(
-      'No queue entry means the score never cleared its bot\'s entry bar, so no gate was reached: that is a threshold or market-state matter, and editing the path will not change it.',
+      'No queue entry was written in the window, so nothing reached a pre-trade gate: the path stops upstream of the queue. Signals ARE observed for these symbols, so this is not simply a quiet market — and this alert cannot say why enqueueing did not happen.',
     );
   }
 
   return {
     stalled,
     neverSignalled,
-    severity: stalled.length > 0 ? 'warning' : 'info',
+    // ⚠️ NOT downgraded for the never-enqueued group. The first draft called that group `info` on the
+    // assumption it was "just the threshold"; the OBSERVED rows above disprove the assumption, and an
+    // unexplained break between signal and queue is not something to soften.
+    severity: 'warning',
     conclusion: parts.join(' '),
   };
 }

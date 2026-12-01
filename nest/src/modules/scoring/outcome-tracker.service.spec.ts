@@ -216,6 +216,36 @@ describe('OutcomeTrackerService — maturation', () => {
     }
   });
 
+  /**
+   * #1312 option C — `backlog` and `actionable` are DIFFERENT populations and both must be reported.
+   *
+   * ⚠️ The failure this prevents is not a formatting one. `countMaturableBacklog()` counts every row past
+   * the 15-minute gate — including rows parked on a horizon that is not due — so reporting it alone reads
+   * as "the batch could have drained this", which is how `visited` became `drained` in the first place.
+   */
+  it('reports the backlog AND the actionable count, from two different queries', async () => {
+    const prisma = mockPrisma();
+    prisma.directiveOutcome.findMany.mockResolvedValue([pendingRow()]);
+    prisma.directiveOutcome.count
+      .mockResolvedValueOnce(100)   // backlog before
+      .mockResolvedValueOnce(40)    // actionable before
+      .mockResolvedValueOnce(100)   // backlog after
+      .mockResolvedValueOnce(40);   // actionable after
+    const log = jest.spyOn(require('@nestjs/common').Logger.prototype, 'log').mockImplementation(() => undefined);
+
+    const service = new OutcomeTrackerService(prisma as any);
+    await service.computeOutcomes();
+
+    const text = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(text).toContain('backlog 100 -> 100 (actionable 40 -> 40)');
+
+    // The two counts must not be the same predicate, or one number would be reported twice.
+    const wheres = prisma.directiveOutcome.count.mock.calls.map((c: any[]) => JSON.stringify(c[0].where));
+    expect(wheres[0]).not.toContain('priceT15m');
+    expect(wheres[1]).toContain('priceT15m');
+    log.mockRestore();
+  });
+
   it('does not claim rows were drained when nothing was filled or finalised', async () => {
     const prisma = mockPrisma();
     const BATCH = 250;
