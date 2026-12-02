@@ -1914,3 +1914,40 @@
   margin-left: 6px;
   vertical-align: -2px;
 }
+
+/* ── The exit mix and the read-state (2026-12-01) ──────────────────────────────────────────────────
+   Two days could not be reconciled because every column described ENTRY. The mix is a sub-line under the
+   trade count — "2 open · 22 stopped · 5 target" — and the state is a badge beside the picked symbol.
+   Tones follow the page's risk vocabulary rather than a new palette:
+     ok    the day mostly CLOSED, so it is a result
+     warn  mostly or entirely OPEN — the P/L is a mark, not a realised result
+   ⚠️ Colour is never the only carrier: the mix says "open" in words and the badge says "mark only". */
+
+.mvp-exit-mix {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 400;
+  color: var(--text-dim);
+  white-space: normal;
+}
+
+.mvp-exit-mix--warn {
+  color: var(--ink-soft);
+}
+
+/* The state badge sits under the picked symbol, and must not wrap the symbol itself. */
+.mvp-state--ok {
+  display: inline-block;
+  margin-top: 3px;
+  color: var(--risk-normal);
+  border-color: var(--risk-normal);
+}
+
+.mvp-state--muted {
+  display: inline-block;
+  margin-top: 3px;
+  color: var(--text-dim);
+  border-color: var(--border);
+}

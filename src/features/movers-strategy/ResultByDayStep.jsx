@@ -136,6 +136,16 @@ export default function ResultByDayStep({ sort }) {
                   : d.selected.length
                     ? <strong>{d.selected.join(', ')}</strong>
                     : <span className="mvp-muted">nothing</span>}
+                {/**
+                  * ── CAN THIS ROW BE READ AS A RESULT? (2026-12-01) ────────────────────────────────
+                  * A state, not a sentence: `result` / `mostly open` / `mark only`. The verdict engine
+                  * calls a day a result as soon as ONE trade closed, so 12 Nov passes with 19 of its 20
+                  * positions still open — the share is what stops that reading as clean. It sits beside
+                  * the picked symbol because a mark is a statement about the positions that symbol holds.
+                  */}
+                {!d.notice && d.exit?.total > 0 && (
+                  <span className={`mvp-state mvp-state--${d.exitState.tone}`}>{d.exitState.label}</span>
+                )}
               </td>
               {/*
                 ⚠️ `?? '—'` ON EVERY COUNT (2026-11-27). A day whose run returned no totals rendered a
@@ -144,7 +154,19 @@ export default function ResultByDayStep({ sort }) {
                 has to look like one.
               */}
               <td className="mvp-num">{d.notice ? '—' : (d.candidates ?? '—')}</td>
-              <td className="mvp-num">{d.notice ? '—' : (d.trades ?? '—')}</td>
+              <td className="mvp-num">
+                {d.notice ? '—' : (d.trades ?? '—')}
+                {/**
+                  * ── HOW THOSE TRADES ENDED (2026-12-01) ───────────────────────────────────────────
+                  * The count alone was why two days could not be reconciled: 29 trades that were mostly
+                  * STOPPED and 22 that were never CLOSED looked alike in this column. The mix is the
+                  * fact, and it leads with `open` because that is the kind which changes how the row
+                  * may be read. It is a sub-line, not a new column — the table is already eight wide.
+                  */}
+                {!d.notice && d.exitText && (
+                  <span className={`mvp-exit-mix mvp-exit-mix--${d.exitState.tone}`}>{d.exitText}</span>
+                )}
+              </td>
               <td className="mvp-num">
                 {d.notice ? '—' : d.winRate == null ? '—' : `${Number(d.winRate).toFixed(1)}%`}
               </td>

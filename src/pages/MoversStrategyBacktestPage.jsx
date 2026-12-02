@@ -110,6 +110,7 @@ import DirectiveRecordStep from '../features/movers-strategy/DirectiveRecordStep
 import ParityStep from '../features/movers-strategy/ParityStep.jsx';
 import { dayLabel, progressLabel } from '../features/movers-strategy/format.js';
 import { previewCells, hiddenCount, formatMove } from '../features/movers-strategy/day-list-preview.js';
+import { sumExitMix, exitSummary, readState } from '../features/movers-strategy/exit-mix.js';
 import { formatAmount } from '../core/format-utils.js';
 // The margin annotation between two steps: what the step above does not yet show, from data we already have.
 import StepAuditNote from '../components/StepAuditNote.jsx';
@@ -581,6 +582,17 @@ export default function MoversStrategyBacktestPage() {
          * and the two halves mean opposite things.
          */
         const exclusions = summariseExclusions(r.perSymbol);
+        /**
+         * ── HOW THE TRADES ENDED (2026-12-01) ───────────────────────────────────────────────────────
+         * Every column on this table described ENTRY. The owner compared a 17.2%-win day against a
+         * 95.5%-win day and could not reconcile them — and the reason was not on the page: the first
+         * stopped out 22 of its 29 trades, the second never closed a single one. `exit` carries that
+         * fact, `exitText` is its one-line form, `exitState` says whether the day is a result at all.
+         *
+         * ⚠️ COMPUTED ONCE per row. Calling `sumExitMix` three times (as a first draft did) is three
+         * passes over the symbols and three chances for them to be given different inputs.
+         */
+        const exit = sumExitMix(r.perSymbol);
         return {
           id: r.datasetName,
           answerDate: r.answerDate ?? datasetByName.get(r.datasetName)?.answerDate ?? '',
@@ -590,6 +602,9 @@ export default function MoversStrategyBacktestPage() {
           trades: r.totals?.trades ?? null,
           winRate: r.totals?.winRate ?? null,
           netPnl: r.totals?.netPnl ?? null,
+          exit,
+          exitText: exitSummary(exit),
+          exitState: readState(exit),
           exclusions,
           excluded: exclusions ? exclusions.total : null,
           notice: r.notice ?? null,

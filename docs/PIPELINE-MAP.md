@@ -6,7 +6,7 @@
 > ⚠️ **GENERATED — do not edit.** Regenerate with `node scripts/generate-pipeline-map.cjs`.
 > Phases 1–2 of #1071. Reads the source, so it cannot drift from it.
 
-Scanned **629** backend source files (specs excluded). Two access paths, because one
+Scanned **631** backend source files (specs excluded). Two access paths, because one
 of them is invisible to the other: **Prisma model calls** and **raw SQL**. The writer that
 fabricated 1,172 bars (#1068) is only findable through the second.
 
@@ -56,7 +56,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 ### `strategy_signal_queue`
 
 - **writers (3):** `automation-loop.service.ts`, `signal-queue.service.ts`, `trading-strategy.service.ts`
-- **readers (4):** `automation-loop.service.ts`, `movers-treatment.service.ts`, `signal-queue.service.ts`, `trading-strategy.service.ts`
+- **readers (5):** `alert-trigger.service.ts`, `automation-loop.service.ts`, `movers-treatment.service.ts`, `signal-queue.service.ts`, `trading-strategy.service.ts`
 
 ## Execute
 
@@ -81,7 +81,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 > pattern-matching, so a formula in a comment or a string is not a site and a call site is a
 > resolved symbol rather than a name that matches.
 
-**629** source files · **3466** declarations · **409** ratio sites · **1819** nodes · **196** unreferenced
+**631** source files · **3477** declarations · **411** ratio sites · **1825** nodes · **199** unreferenced
 
 | tier | what it means | groups |
 |---|---|---|
@@ -114,9 +114,9 @@ fabricated 1,172 bars (#1068) is only findable through the second.
   - guarded by: `sma20>0`
 - … and 23 more
 
-### 29 sites — `(V1/V2)*100`
+### 31 sites — `(V1/V2)*100`
 
-- `nest/src/modules/alerts/alert-trigger.service.ts:754` — `checkMarginUtilization()` → `utilPct`
+- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
   - `(acc.margin/acc.equity)*100`
 - `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
   - `totalCost>0?(totalPnl/totalCost)*100:0`
@@ -128,15 +128,15 @@ fabricated 1,172 bars (#1068) is only findable through the second.
   - `(recent/entry)*100`
 - `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:920` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1009` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
   - `(currentAtr/lastClose)*100`
-- … and 21 more
+- … and 23 more
 
 ### 19 sites — `(V1-V2)/V3`
 
@@ -440,9 +440,9 @@ Identical after normalisation: variable names differ, the computation does not.
   - guarded by: `sma20>0`
 - … and 23 more
 
-### 29 sites — `(V1/V2)*100`
+### 31 sites — `(V1/V2)*100`
 
-- `nest/src/modules/alerts/alert-trigger.service.ts:754` — `checkMarginUtilization()` → `utilPct`
+- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
   - `(acc.margin/acc.equity)*100`
 - `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
   - `totalCost>0?(totalPnl/totalCost)*100:0`
@@ -454,15 +454,15 @@ Identical after normalisation: variable names differ, the computation does not.
   - `(recent/entry)*100`
 - `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:920` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1009` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
   - `(currentAtr/lastClose)*100`
-- … and 21 more
+- … and 23 more
 
 ### 19 sites — `(V1-V2)/V3`
 
@@ -684,9 +684,9 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
   - guarded by: `mid>0`
 - … and 28 more
 
-### 29 sites — `(VN/VN)*N`
+### 31 sites — `(VN/VN)*N`
 
-- `nest/src/modules/alerts/alert-trigger.service.ts:754` — `checkMarginUtilization()` → `utilPct`
+- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
   - `(acc.margin/acc.equity)*100`
 - `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
   - `totalCost>0?(totalPnl/totalCost)*100:0`
@@ -698,15 +698,15 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
   - `(recent/entry)*100`
 - `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:920` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1009` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
   - `(currentAtr/lastClose)*100`
-- … and 21 more
+- … and 23 more
 
 ### 17 sites — `Math.round((VN/VN)*N)`
 
@@ -916,11 +916,13 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/common/trading/exit-guardian/stop-fill-gap.ts:102 at`
 - `nest/src/common/trading/exit-guardian/stop-fill-gap.ts:70 round2`
 - `nest/src/common/trading/overfit-verdict.ts:65 pct`
-- `nest/src/modules/alerts/alert-trigger.service.ts:1046 toMap`
-- `nest/src/modules/alerts/alert-trigger.service.ts:236 stop`
-- `nest/src/modules/alerts/alert-trigger.service.ts:382 label`
-- `nest/src/modules/alerts/alert-trigger.service.ts:517 canTrade`
-- `nest/src/modules/alerts/alert-trigger.service.ts:525 definitelyBlocked`
+- `nest/src/modules/alerts/alert-trigger.service.ts:1140 toMap`
+- `nest/src/modules/alerts/alert-trigger.service.ts:253 stop`
+- `nest/src/modules/alerts/alert-trigger.service.ts:400 label`
+- `nest/src/modules/alerts/alert-trigger.service.ts:540 canTrade`
+- `nest/src/modules/alerts/alert-trigger.service.ts:548 definitelyBlocked`
+- `nest/src/modules/alerts/alert-trigger.service.ts:611 blocked`
+- `nest/src/modules/alerts/alert-trigger.service.ts:613 canTrade`
 - `nest/src/modules/automation/ab-test.service.ts:316 getActiveTest`
 - `nest/src/modules/automation/ab-test.service.ts:375 isActive`
 - `nest/src/modules/automation/ab-test.service.ts:606 summarize`
@@ -967,7 +969,7 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/backtest/selection-preview.ts:285 scoredOf`
 - `nest/src/modules/backtest/selection-preview.ts:288 runnable`
 - `nest/src/modules/backtest/selection-run.service.ts:114 num`
-- `nest/src/modules/backtest/selection-run.service.ts:622 num`
+- `nest/src/modules/backtest/selection-run.service.ts:648 num`
 - `nest/src/modules/directives/directives.service.ts:1039 refreshActiveStatuses`
 - `nest/src/modules/directives/directives.service.ts:264 prepare`
 - `nest/src/modules/directives/directives.service.ts:517 mean`
@@ -1033,6 +1035,7 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/scoring/averaging-scorer.ts:60 evaluate`
 - `nest/src/modules/scoring/exit-consensus.service.ts:298 assessAll`
 - `nest/src/modules/scoring/movers-treatment.service.ts:336 build`
+- `nest/src/modules/scoring/outcome-tracker.service.ts:778 at`
 - `nest/src/modules/scoring/pnl-statistics.service.ts:165 empty`
 - `nest/src/modules/scoring/pnl-statistics.service.ts:237 inPopulation`
 - `nest/src/modules/scoring/protocol-db.service.ts:1103 protocolNeedsEurUsd`
@@ -1042,7 +1045,7 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/scoring/protocol-gating.controller.ts:774 effectiveMax`
 - `nest/src/modules/scoring/protocol-gating.service.ts:1728 worker`
 - `nest/src/modules/scoring/protocol-gating.service.ts:1779 getVenueStandby`
-- `nest/src/modules/scoring/protocol-health.service.ts:652 getLast`
+- `nest/src/modules/scoring/protocol-health.service.ts:706 getLast`
 - `nest/src/modules/scoring/protocols.controller.ts:70 recordActivity`
 - `nest/src/modules/scoring/protocols.controller.ts:924 norm`
 - `nest/src/modules/scoring/score-history.service.ts:116 richness`
@@ -1092,9 +1095,9 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/trading/trade-history.controller.ts:933 median`
 - `nest/src/modules/trading/trade-history.controller.ts:939 r2`
 - `nest/src/modules/trading/trade-recorder.service.ts:200 reject`
-- `nest/src/modules/trading/trading-strategy.service.ts:1560 shape`
-- `nest/src/modules/trading/trading-strategy.service.ts:3196 evaluateAllActive`
-- `nest/src/modules/trading/trading-strategy.service.ts:484 num`
+- `nest/src/modules/trading/trading-strategy.service.ts:1561 shape`
+- `nest/src/modules/trading/trading-strategy.service.ts:3225 evaluateAllActive`
+- `nest/src/modules/trading/trading-strategy.service.ts:485 num`
 - `nest/src/modules/trend/trend-read.math.ts:173 round1`
 - `nest/src/modules/trend/trend-read.math.ts:174 round3`
 - `nest/src/modules/trend/trend-read.math.ts:175 round5`

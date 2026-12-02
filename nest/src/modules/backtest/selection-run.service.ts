@@ -194,6 +194,32 @@ export interface SelectionSymbolResult {
   winRate: number;
   netPnl: number;
   profitFactor: number | null;
+  /**
+   * ── HOW THE COUNTED TRADES ENDED (2026-12-01) ─────────────────────────────────────────────────
+   * The owner read a 95.5%-win day beside a 17.2%-win day and asked what differed. Every figure on the
+   * page described ENTRY; nothing described EXIT, and exit is the whole explanation:
+   *
+   *   a stop that fires 22 times out of 29 is a stop sitting inside the noise
+   *   a day whose trades ALL ended with the data is a mark, not a result
+   *
+   * ⚠️ `eod` IS THE ONE THAT CHANGES HOW A ROW MAY BE READ. It counts positions still open when the
+   * series stopped — their P/L is unrealised, and no live event produced it. A total is only a result to
+   * the extent that `eod` is small, which is why the SHARE is exposed and not just the verdict.
+   */
+  exitMix: {
+    /** Position reached its target. */
+    tp: number;
+    /** Position was stopped out. */
+    sl: number;
+    /** A tightened stop ended it. */
+    trail: number;
+    /** The bot's own max-hold clock ended it. */
+    time: number;
+    /** The dataset ran out while the position was open — UNREALISED. */
+    eod: number;
+    /** A declared session boundary closed it. */
+    session: number;
+  };
   /** Trades the engine produced that the selection did NOT permit, by reason. */
   excludedNotSelected: number;
   excludedBeforeCutoff: number;
@@ -913,6 +939,21 @@ export class SelectionRunService {
         keptTrades.push(...kept);
 
         const wins = kept.filter((t) => Number(t.pnl) > 0).length;
+        /**
+         * ⚠️ COUNTED FROM `kept`, the SAME population as `trades`, so the mix always sums to the trade
+         * count a reader sees. A mix over every trade the engine produced would describe a different
+         * sample and quietly disagree with the row it sits in.
+         */
+        const exitMix = { tp: 0, sl: 0, trail: 0, time: 0, eod: 0, session: 0 };
+        for (const t of kept) {
+          const r = String((t as { exitReason?: unknown }).exitReason ?? '').toUpperCase();
+          if (r === 'TP' || r === 'TARGET') exitMix.tp += 1;
+          else if (r === 'SL') exitMix.sl += 1;
+          else if (r === 'TRAIL') exitMix.trail += 1;
+          else if (r === 'TIME') exitMix.time += 1;
+          else if (r === 'EOD') exitMix.eod += 1;
+          else if (r === 'SESSION') exitMix.session += 1;
+        }
         perSymbol.push({
           symbol: ticker,
           trades: kept.length,
@@ -920,6 +961,7 @@ export class SelectionRunService {
           winRate: kept.length ? (wins / kept.length) * 100 : 0,
           netPnl: kept.reduce((a, t) => a + Number(t.pnl ?? 0), 0),
           profitFactor: result.stats?.profitFactor ?? null,
+          exitMix,
           excludedNotSelected: notSelected,
           excludedBeforeCutoff: beforeCutoff,
           // ⚠️ THE ENGINE'S OWN WORDS, carried rather than summarised. It qualified this run itself and
@@ -941,6 +983,9 @@ export class SelectionRunService {
           winRate: 0,
           netPnl: 0,
           profitFactor: null,
+          // A symbol that could not run has NO exits — an explicit zero mix, so a consumer reading
+          // `exitMix.eod` sees 0 rather than undefined (which renders as a blank cell).
+          exitMix: { tp: 0, sl: 0, trail: 0, time: 0, eod: 0, session: 0 },
           excludedNotSelected: 0,
           excludedBeforeCutoff: 0,
           error: message,

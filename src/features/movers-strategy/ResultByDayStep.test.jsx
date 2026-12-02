@@ -114,3 +114,55 @@ describe('ResultByDayStep', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 });
+
+/**
+ * ── HOW THE TRADES ENDED (2026-12-01) ─────────────────────────────────────────────────────────────
+ * The owner compared a 17.2%-win day with a 95.5%-win day and could not reconcile them. Every column
+ * described ENTRY; the explanation is in the EXIT mix, and a day whose trades never closed must not
+ * read as a result.
+ */
+describe('ResultByDayStep — exit mix', () => {
+  const withExit = (over) => ({
+    ...baseRow,
+    exit: { tp: 5, sl: 22, trail: 0, time: 0, open: 2, session: 0, total: 29, closed: 27, closedShare: 27 / 29 },
+    exitText: '2 open · 22 stopped · 5 target',
+    exitState: { id: 'closed', label: 'result', tone: 'ok' },
+    ...over,
+  });
+
+  it('shows HOW the trades ended, not only how many there were', () => {
+    renderRows([withExit({})]);
+    expect(screen.getByText(/2 open · 22 stopped · 5 target/)).toBeTruthy();
+  });
+
+  it('a day that never closed a single trade is labelled a MARK, not a result', () => {
+    renderRows([
+      withExit({
+        exit: { tp: 0, sl: 0, trail: 0, time: 0, open: 22, session: 0, total: 22, closed: 0, closedShare: 0 },
+        exitText: '22 open',
+        exitState: { id: 'all-open', label: 'mark only', tone: 'warn' },
+      }),
+    ]);
+    expect(screen.getByText('mark only')).toBeTruthy();
+    expect(screen.queryByText('result')).toBeNull();
+  });
+
+  it('▶ CANARY — 19 of 20 still open is "mostly open", never "result"', () => {
+    // The verdict engine calls this a result because ONE trade closed. The badge is what stops that
+    // reading as clean, and this asserts it does not silently become 'result'.
+    renderRows([
+      withExit({
+        exit: { tp: 0, sl: 1, trail: 0, time: 0, open: 19, session: 0, total: 20, closed: 1, closedShare: 0.05 },
+        exitText: '19 open · 1 stopped',
+        exitState: { id: 'mostly-open', label: 'mostly open', tone: 'warn' },
+      }),
+    ]);
+    expect(screen.getByText('mostly open')).toBeTruthy();
+  });
+
+  it('a row with no exit mix renders neither sub-line nor badge — not a zero', () => {
+    renderRows([{ ...baseRow, exit: null, exitText: null, exitState: { id: 'none', label: 'no trades', tone: 'muted' } }]);
+    expect(screen.queryByText(/open/)).toBeNull();
+    expect(screen.queryByText('no trades')).toBeNull();
+  });
+});
