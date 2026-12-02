@@ -822,7 +822,7 @@
       "name": "MoversDepthPanel",
       "file": "src/components/backtest/MoversDepthPanel.jsx",
       "purpose": "MoversDepthPanel — ONE session, taken apart: the ladder, the bars, the decisions, the decomposition.",
-      "lines": 716,
+      "lines": 852,
       "consumers": 5,
       "consumerFiles": [
         "src/core/architecture-reference.js",
@@ -1075,6 +1075,26 @@
       "tier": "shared",
       "props": [
         "variant"
+      ],
+      "hasTest": false,
+      "inlineStyles": 0,
+      "hexLiterals": 0
+    },
+    {
+      "name": "QualifierStrip",
+      "file": "src/components/QualifierStrip.jsx",
+      "purpose": "QualifierStrip — what qualifies a set of figures, as a ROW OF CHIPS, with the sentences on demand.",
+      "lines": 86,
+      "consumers": 4,
+      "consumerFiles": [
+        "src/core/backtest-unused-fields.js",
+        "src/features/movers-strategy/pl-mix.js",
+        "src/pages/MoversStrategyBacktestPage.jsx",
+        "src/pages/ThemePage.jsx"
+      ],
+      "tier": "shared",
+      "props": [
+        "item"
       ],
       "hasTest": false,
       "inlineStyles": 0,
@@ -1500,25 +1520,6 @@
       "hexLiterals": 0
     },
     {
-      "name": "QualifierStrip",
-      "file": "src/components/QualifierStrip.jsx",
-      "purpose": "QualifierStrip — what qualifies a set of figures, as a ROW OF CHIPS, with the sentences on demand.",
-      "lines": 86,
-      "consumers": 3,
-      "consumerFiles": [
-        "src/core/backtest-unused-fields.js",
-        "src/pages/MoversStrategyBacktestPage.jsx",
-        "src/pages/ThemePage.jsx"
-      ],
-      "tier": "shared",
-      "props": [
-        "item"
-      ],
-      "hasTest": false,
-      "inlineStyles": 0,
-      "hexLiterals": 0
-    },
-    {
       "name": "RegisterSymbolOverlay",
       "file": "src/components/RegisterSymbolOverlay.jsx",
       "purpose": "RegisterSymbolOverlay — ONE overlay for \"register this symbol and add it to a watchlist\",",
@@ -1691,7 +1692,7 @@
       "name": "DirectiveRecordStep",
       "file": "src/features/movers-strategy/DirectiveRecordStep.jsx",
       "purpose": "DirectiveRecordStep — WHAT EACH DIRECTIVE HAS ACTUALLY SCORED AND PREDICTED.",
-      "lines": 247,
+      "lines": 308,
       "consumers": 2,
       "consumerFiles": [
         "src/data/qa-checklist.js",

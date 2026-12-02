@@ -243,3 +243,96 @@ describe('managePositionBar — refusals', () => {
       .toThrow(/entry price must be > 0/);
   });
 });
+
+/**
+ * ── THE STOP'S PATH (2026-12-02) ────────────────────────────────────────────────────────────────────
+ * `stopMove` is what turns "this trade ended at a tightened stop" into "at 16:25 the trail lifted it from
+ * 1.98 to 2.31, and that is what ended it". It is the only record that a position was MANAGED rather
+ * than merely opened and closed.
+ *
+ * ⚠️ The dangerous failure is silence: a rule that fires but reports nothing looks exactly like a rule
+ * that never fired, and a page built on it would show a trail-protected bot as untrailed. So each rule is
+ * asserted BY NAME, and a bar with no rule is asserted to report `null` rather than `undefined` — "the
+ * stop did not move" is a real answer.
+ */
+describe('managePositionBar — the stop path', () => {
+  it('reports NO move when no tightening rule is configured', () => {
+    const d = managePositionBar(base(), bar({ high: 101, low: 99.5, close: 100.5, timeMs: at(5) }));
+    expect(d.stopMove).toBeNull();
+    expect(d.state.stop).toBe(99);
+  });
+
+  it('reports a TRAIL move, with the level it came from and the gain that caused it', () => {
+    // Best price 104, trail 2% → the stop belongs at 101.92, above the configured 99.
+    const d = managePositionBar(
+      base(),
+      bar({ high: 104, low: 100.2, close: 103, timeMs: at(5) }),
+      { trailPct: 2 },
+    );
+    expect(d.stopMove).not.toBeNull();
+    expect(d.stopMove?.reason).toBe('trail');
+    expect(d.stopMove?.from).toBe(99);
+    expect(d.stopMove?.to).toBeCloseTo(101.92, 2);
+    expect(d.stopMove?.gainPct).toBeCloseTo(4, 6);
+    expect(d.stopMove?.timeMs).toBe(at(5));
+  });
+
+  it('reports a LOCK move — the stop carried to breakeven', () => {
+    const d = managePositionBar(
+      base(),
+      bar({ high: 103, low: 100.1, close: 102, timeMs: at(5) }),
+      { lockAtPct: 2 },
+    );
+    expect(d.stopMove?.reason).toBe('lock');
+    expect(d.stopMove?.to).toBe(100);
+  });
+
+  it('reports a STEP move — the periodic tightening', () => {
+    // ⚠️ The target is raised to 120 so the bar does NOT exit: the first draft used the default target
+    // of 106 against a high of 110, so the bar took profit and legitimately reported no move at all.
+    const d = managePositionBar(
+      base({ target: 120 }),
+      bar({ high: 110, low: 100.1, close: 109, timeMs: at(5) }),
+      { stepPct: 2, tightenPct: 1 },
+    );
+    expect(d.exit).toBeNull();
+    expect(d.stopMove?.reason).toBe('step');
+    expect(d.stopMove?.to).toBeCloseTo(104, 2);
+  });
+
+  it('names the rule that produced the level actually kept, not the first one tried', () => {
+    // Lock lifts 99 → 100; the trail (2% behind 104) then lifts it further to 101.92. The surviving
+    // level is the trail's, so that is the reason a reader must be told.
+    const d = managePositionBar(
+      base(),
+      bar({ high: 104, low: 100.2, close: 103, timeMs: at(5) }),
+      { lockAtPct: 2, trailPct: 2 },
+    );
+    expect(d.stopMove?.reason).toBe('trail');
+    expect(d.stopMove?.to).toBeCloseTo(101.92, 2);
+  });
+
+  it('a bar that EXITS reports no move — the tightening is for the next bar, and there is none', () => {
+    const d = managePositionBar(
+      base(),
+      bar({ high: 106.5, low: 100.2, close: 106.4, timeMs: at(5) }),
+      { trailPct: 2 },
+    );
+    expect(d.exit?.kind).toBe('TP');
+    expect(d.stopMove ?? null).toBeNull();
+  });
+
+  it('a second bar at the same best price reports null — the stop is unchanged, not "moving twice"', () => {
+    const first = managePositionBar(base(), bar({ high: 104, low: 100.2, close: 103, timeMs: at(5) }), { trailPct: 2 });
+    expect(first.stopMove).not.toBeNull();
+    // ⚠️ The LOW must stay above the stop the first bar just set (101.92). At 101.5 the second bar
+    // stopped out — correctly — and an exit reports no tightening, so the draft asserted nothing.
+    const second = managePositionBar(
+      { ...first.state },
+      bar({ high: 104, low: 102.5, close: 103.5, timeMs: at(10) }),
+      { trailPct: 2 },
+    );
+    expect(second.exit).toBeNull();
+    expect(second.stopMove).toBeNull();
+  });
+});

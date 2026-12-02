@@ -104,6 +104,40 @@ export interface DepthTrade {
   stopLoss?: number | null;
   takeProfit?: number | null;
   /**
+   * ── EXCURSION: HOW FAR IT WENT EACH WAY WHILE OPEN (2026-12-02) ─────────────────────────────────
+   * The owner asked for "the peak price during a position's life", and the engine has recorded both
+   * numbers on every trade since 2026-10-29 (`position.bestPct` / `position.worstPct`) — they were
+   * simply never carried into this payload, so no page could show them.
+   *
+   * `maxFavourablePct` is the BEST the position ever showed; `maxAdversePct` is the WORST. Together with
+   * `pnlPct` they separate two states that a win rate cannot: "the entry was mistimed" (favourable never
+   * developed) from "the exit was mistimed" (favourable developed and was given back — measured at a mean
+   * of 37pp on one NXXT day).
+   *
+   * ⚠️ AS PERCENT OF THE ENTRY PRICE, and `null` on a trade from before the columns existed — never 0,
+   * because 0 would read as "it never moved in our favour".
+   */
+  maxFavourablePct?: number | null;
+  maxAdversePct?: number | null;
+  /** Bars the position was held across. `null` on runs from before it was recorded. */
+  barsHeld?: number | null;
+  /**
+   * ── THE STOP'S PATH (2026-12-02) ─────────────────────────────────────────────────────────────────
+   * Each tightening the engine applied, in order, with the rule that caused it. This is what lets a
+   * reader answer "was this position managed, and why did it close here?" — a question no final level
+   * can answer.
+   *
+   * ⚠️ ABSENT/EMPTY MEANS THE STOP NEVER MOVED, which is a finding on a bot that declares a trail. The
+   * page states "no adjustments" rather than drawing nothing, because silence would read as missing data.
+   */
+  stopMoves?: Array<{
+    timeMs: number;
+    from: number;
+    to: number;
+    reason: 'lock' | 'trail' | 'step';
+    gainPct: number;
+  }>;
+  /**
    * WHY the selection did not count it — `null`/absent when it did.
    *
    * ⚠️ A REFUSED ROW STILL HAS AN EXIT (2026-11-23, owner report). Measured: a row read `LONG refused`

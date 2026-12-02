@@ -1919,11 +1919,23 @@ model TradingStrategy {
   // NULL on either number = not configured = not armed. There is deliberately NO default: a
   // guessed trail distance would trail real positions against a fiction.
   //
-  // Acting on a decision point (closing or tightening) is a MATHS change and needs an A/B copy —
-  // see `.github/instructions/maths-change-requires-ab.instructions.md`.
+  // ⚠️ UPDATED 2026-12-02 — #936 IS COMPLETED, AND THE OBSERVER ABOVE IS NOW THE DEFAULT RATHER
+  // THAN THE ONLY THING THE MECHANISM CAN DO. `simTslAction` chooses what a touched decision point
+  // is allowed to do: `record` (the observer described above — still the default, so all 79 stored
+  // bots keep byte-identical behaviour) or `tighten` (move the BROKER stop to the trigger, only
+  // ever in the improving direction). See `simTslActionFor()` in
+  // `common/trading/exit-guardian/simulated-tsl.ts`, which is the ONE place the choice is made.
+  //
+  // ⚠️ WHY A COLUMN AND NOT A CODE CHANGE. Arming a trail for everyone would be a maths change
+  // against every stored result and every open position. A per-bot column whose default reproduces
+  // the incumbent is the A/B: the arm that tightens compares itself against the arm still recording,
+  // on the same days, and nothing with performance history is overwritten.
   simTslEnabled       Boolean @default(false)
   simTslActivationPct Float?
   simTslDistancePct   Float?
+  /// `record` | `tighten`. Anything unrecognised reads as `record` — failing closed matters because
+  /// `tighten` writes to a real broker stop. VARCHAR(16) to match the column `db:check` reverses.
+  simTslAction        String  @default("record") @db.VarChar(16)
 
   /// MONEY TAKE-PROFIT (2026-11-06) — close the position once its unrealised P&L reaches this
   /// amount, in the ACCOUNT CURRENCY of the bridge that holds it (GBP on both demo accounts here).

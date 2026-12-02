@@ -57,7 +57,7 @@ import { declaredStopDistance, trailDistanceFor, trailDistanceProblem } from '..
 // #1242 — THE simulated-trailing-stop decision, shared with the backtest. Live OBSERVES the moment and
 // the engine MOVES the stop to it; the arithmetic must be one implementation, and the strength
 // difference is written down beside it (`TRAIL_STRENGTH_NOTE`).
-import { simulatedTslState } from '../../common/trading/exit-guardian/simulated-tsl';
+import { simulatedTslState, simTslActionFor, parseSimTslAction } from '../../common/trading/exit-guardian/simulated-tsl';
 // #1242 — the protective-stop formula and the money-target decision, shared with the backtest.
 import { protectiveStopPrice } from '../../common/trading/exit-guardian/protective-stop';
 import { moneyTargetVerdict } from '../../common/trading/exit-guardian/money-target';
@@ -216,6 +216,17 @@ export interface GuardianState {
   };
 }
 
+export interface SimTslStatus {
+  /** False when `simTslEnabled` is on but a percentage is blank — a switch that arms nothing. */
+  configured: boolean;
+  armed: boolean;
+  touched: boolean;
+  profitPct: number | null;
+  triggerPrice: number | null;
+  action: 'record' | 'tighten';
+  why: string;
+}
+
 export interface GuardedPosition {
   ticket: number;
   symbol: string;
@@ -247,6 +258,20 @@ export interface GuardedPosition {
    * from it not existing, which is exactly how this defect stayed invisible.
    */
   brokerId?: number;
+  /**
+   * ── #936 COMPLETED — IS THE TRAIL ARMED, AND HOW FAR AWAY IS IT? (2026-12-02) ────────────────────
+   *
+   * Served only for a position whose bot has `simTslEnabled`, because a trail that is not configured
+   * is not a state — it is an absence, and rendering it as a row would imply a mechanism the bot does
+   * not have.
+   *
+   * ⚠️ WHY THIS EXISTS. On 2026-12-02 all 12 open positions were flat or negative against a 0.5%
+   * activation floor, so the mechanism was correctly silent — and `/status` said NOTHING about it.
+   * `sim_tsl_event` had zero rows and no field anywhere distinguished "no bot has a trail" from
+   * "the trail is armed but 3% of profit away" from "the guardian never evaluated this". That is the
+   * collapse of *fine* and *cannot judge* this repo treats as its most expensive defect.
+   */
+  simTsl?: SimTslStatus;
   /**
    * ⚠️ #1056 — WHY this position was, or was NOT, adjusted on this tick.
    *
@@ -778,19 +803,22 @@ export const GUARDIAN_RULES: GuardianRule[] = [
       'most once a minute.' },
 
   // ── the FIRST per-bot exit control (was: the gap) ────────────────────────────────────────
-  { id: 'simulated-tsl', label: 'Simulated TSL (decision point)', kind: 'rule', scope: 'per-bot',    fields: ['simTslEnabled', 'simTslActivationPct', 'simTslDistancePct'],
-    enforcement: 'display-only', value: 'per-bot: simTslActivationPct / simTslDistancePct — default OFF',
+  { id: 'simulated-tsl', label: 'Simulated TSL (trailing stop)', kind: 'rule', scope: 'per-bot',    fields: ['simTslEnabled', 'simTslActivationPct', 'simTslDistancePct', 'simTslAction'],
+    enforcement: 'live', value: 'per-bot: simTslActivationPct / simTslDistancePct / simTslAction — default OFF',
     detail:
-      'A second, tighter threshold NOT sent to the broker. Touching it is a DECISION MOMENT \u2014 ' +
-      'may close, may hold, may tighten further \u2014 rather than an automatic exit. This is what lets ' +
-      'the gap be closed faster to lock in small profits, with the broker stop left further away.',
+      'A second, tighter threshold on the broker stop. Touching it is a DECISION MOMENT. ' +
+      '`simTslAction` chooses what that moment does: `record` (default) writes it to `sim_tsl_event` ' +
+      'and moves nothing; `tighten` moves the BROKER stop to the trigger — the trail, which is what ' +
+      'locks a small profit in while the declared stop stays where it is.',
     caveat:
-      '⚠️ IMPLEMENTED 2026-09-24 (#936, R20=A) \u2014 AS AN OBSERVER ONLY. The columns exist, the ' +
-      'guardian computes the threshold every tick and records each firing in `sim_tsl_event`, so a ' +
-      'decision-moment close is now distinguishable from the broker stop being hit. But NOTHING is ' +
-      'sent to the broker and no stop is moved, so it CANNOT lock in profit yet \u2014 `display-only` ' +
-      'is the honest status, not a placeholder. Default OFF. Acting on a decision point is a MATHS ' +
-      'change and needs a copied configuration plus a monitored comparison (#929 blocks that today).' },
+      '⚠️ COMPLETED 2026-12-02 (#936). It was an OBSERVER ONLY from 2026-09-24: the columns existed and ' +
+      'every firing was recorded, but nothing was sent to the broker, so it could not lock in profit. ' +
+      'The action is per-bot and defaults to `record`, so all 79 stored bots are unchanged — arming it ' +
+      'for everyone would be a maths change against every stored result and every open position. ' +
+      '`tighten` never loosens a stop, never fires before the activation threshold, and never acts on a ' +
+      'position that has no stop (the protective floor owns that). ⚠️ The backtest has always MOVED the ' +
+      'stop, so until now a run showed protection the live bot did not have; with `tighten` the two ' +
+      'halves finally describe the same mechanism.' },
 
   // ⚠️ THE MECHANISM THAT WAS MISSING (#995). Its two columns were attributed to this service by
   // `bot-rules.ts` from 2026-09-28 but declared here NOWHERE — so the guardian's own list, the one
@@ -1554,17 +1582,18 @@ export class StopGuardianService {
 
         const side: 'BUY' | 'SELL' = pos.type === 'buy' ? 'BUY' : 'SELL';
 
-        // #936 — observe the per-bot simulated TSL BEFORE the bar/directive work, so it runs even
-        // when bars are short and the rest of the tick skips this position. It records only.
-        this.observeSimulatedTsl(pos, strat);
-
+        // #936 — the per-bot simulated TSL, BEFORE the bar/directive work so it runs even when bars
+        // are short and the rest of the tick skips this position. Records always; tightens only when
+        // the bot's `simTslAction` says so (2026-12-02). `adjustments` is the SAME array the ATR path
+        // pushes to, so a trail tighten appears in `recentAdjustments` exactly like any other move.
+        const simTsl = await this.observeSimulatedTsl(pos, strat, adjustments);
         // ── MONEY TAKE-PROFIT (2026-11-06) ─────────────────────────────────────────────────────
         // Also BEFORE the bar load, and for a stronger reason: the check needs only a live P&L, so
         // placing it after `bars.length < 14` would make the target silent exactly when the feed is
         // degraded — a position sitting at +£6 would stay open because a bar fetch failed.
         const targetOutcome = await this.maybeCloseAtMoneyTarget(pos, strat, ownerVia);
         if (targetOutcome === 'closed') {
-          guarded.push(this.makeGuarded(pos, strat, side, pos.sl ?? null, 100, true, ownerVia, 'take-profit-amount'));
+          guarded.push(this.makeGuarded(pos, strat, side, pos.sl ?? null, 100, true, ownerVia, 'take-profit-amount', simTsl));
           continue;
         }
 
@@ -1579,7 +1608,7 @@ export class StopGuardianService {
         this.observeExhaustion(pos, strat, bars);
         if (bars.length < 14) {
           guarded.push(
-            this.makeGuarded(pos, strat, side, null, 0, true, ownerVia, 'no-bars'),
+            this.makeGuarded(pos, strat, side, null, 0, true, ownerVia, 'no-bars', simTsl),
           );
           continue;
         }
@@ -1642,7 +1671,7 @@ export class StopGuardianService {
 
         if (!wickPassed) {
           guarded.push(
-            this.makeGuarded(pos, strat, side, pos.sl, 15, false, ownerVia, 'wick-fakeout'),
+            this.makeGuarded(pos, strat, side, pos.sl, 15, false, ownerVia, 'wick-fakeout', simTsl),
           );
           continue;
         }
@@ -1830,6 +1859,7 @@ export class StopGuardianService {
             true,
             ownerVia,
             outcome,
+            simTsl,
           ),
         );
       }
@@ -2033,19 +2063,27 @@ export class StopGuardianService {
   // ── Private Helpers ────────────────────────────────────
 
   /**
-   * observeSimulatedTsl() — the per-bot DECISION MOMENT (#936, R20=A 2026-09-24).
+   * observeSimulatedTsl() — the per-bot TRAILING STOP (#936, completed 2026-12-02).
    * ==============================================================================
-   * WHAT IT DOES. For a bot with `simTslEnabled`, once the position is in profit by at least
-   * `simTslActivationPct`, it tracks a threshold `simTslDistancePct` BELOW the best price reached
-   * (above it for a SELL). When price touches that threshold it records a `decision-point` event.
+   * For a bot with `simTslEnabled`, once the position is in profit by at least `simTslActivationPct`,
+   * this tracks a threshold `simTslDistancePct` BELOW the best price reached (above it for a SELL).
+   * When price touches that threshold the moment is RECORDED — and then `simTslAction` decides what
+   * else happens:
    *
-   * ⚠️ IT PLACES NOTHING AND MOVES NOTHING. The broker stop is untouched and no order is sent —
-   * `sim_tsl_event.action` is hardcoded `recorded`. That is the deliberate boundary: acting on a
-   * decision point (closing, or tightening the real stop) is a MATHS change and needs a copied
-   * configuration and a monitored comparison, which #929 currently blocks. This method exists so
-   * the moment becomes MEASURABLE first — which is exactly what #936's caveat asks for: "its
-   * firings must be recorded so a decision-moment close is distinguishable from the broker stop
-   * being hit."
+   *   · `record`  (default) — nothing moves. This is the observer #936 shipped on 2026-09-25, and it
+   *                stays the default so every stored bot keeps byte-identical behaviour.
+   *   · `tighten` — the BROKER stop is moved to the trigger, through the guardian's own
+   *                `applyModify()` (same throttle, same refusal handling, same `stop_adjustment` row)
+   *                so a trail and an ATR tighten are indistinguishable in the audit except by the
+   *                reason text, which is the point: one write path, one place to look.
+   *
+   * ⚠️ THE CHOICE IS NOT MADE HERE. It is `simTslActionFor()` in the shared module — pure, tested in
+   * both directions, and the only place that can answer "may this move a stop". A second `if` here
+   * would be the copy that drifts, and this is a money path.
+   *
+   * ⚠️ IT PLACES NOTHING ELSE AND CLOSES NOTHING. A tightened stop is what closes the position, at
+   * the stop's own price — that IS the decision moment the owner asked for ("may or may not close
+   * the position"). Closing at market instead would fill a tick later at a worse price.
    *
    * ⚠️ WHY IT IS CALLED BEFORE THE BAR LOAD. The rest of the loop `continue`s when fewer than 14
    * bars are available. An observation that only ran on a healthy bar feed would be silent exactly
@@ -2053,9 +2091,13 @@ export class StopGuardianService {
    *
    * See the field declarations for the in-memory watermark limitation and the dedupe cooldown.
    */
-  private observeSimulatedTsl(pos: Mt5RawPosition, strat: any): void {
+  private async observeSimulatedTsl(
+    pos: Mt5RawPosition,
+    strat: any,
+    adjustments: StopAdjustment[],
+  ): Promise<SimTslStatus | null> {
     try {
-      if (!strat?.simTslEnabled) return;
+      if (!strat?.simTslEnabled) return null;
 
       // ⚠️ THE DECISION IS THE SHARED ONE (#1242). This method used to compute the profit, the
       // watermark, the trigger price and the touch itself, and the backtest computed the same three
@@ -2068,19 +2110,88 @@ export class StopGuardianService {
         bestSoFar: this.simTslWatermark.get(pos.ticket),
         config: { activationPct: strat.simTslActivationPct, distancePct: strat.simTslDistancePct },
       });
-      if (!state) return;
+      if (!state) return {
+        configured: false,
+        armed: false,
+        touched: false,
+        profitPct: null,
+        triggerPrice: null,
+        action: parseSimTslAction((strat as any).simTslAction),
+        why: 'simTslEnabled is on but a percentage is blank, so no trail can be expressed',
+      };
 
       this.simTslWatermark.set(pos.ticket, state.best);
 
-      // Not yet in enough profit — nothing to observe.
-      if (!state.armed) return;
-      if (!state.touched) return;
+      const action = parseSimTslAction((strat as any).simTslAction);
+
+      /**
+       * ⚠️ EVERY EARLY RETURN BELOW CARRIES THE STATE, NOT `undefined` (2026-12-02).
+       *
+       * The first version returned nothing and simply stopped, which made "the trail is not armed" and
+       * "this bot has no trail" and "the guardian never looked" INDISTINGUISHABLE from `/status` — the
+       * collapse of "fine" and "cannot judge" that this repo treats as its most expensive defect. On
+       * 2026-12-02 all 12 open positions were flat or negative against a 0.5% activation floor, so the
+       * mechanism was correctly silent and the payload said nothing at all about why.
+       */
+      const snapshot = (): SimTslStatus => ({
+        configured: true,
+        armed: state.armed,
+        touched: state.touched,
+        profitPct: Math.round(state.profitPct * 100) / 100,
+        triggerPrice: Math.round(state.triggerPrice * 100000) / 100000,
+        action,
+        why: !state.armed
+          ? `armed at ${Number(strat.simTslActivationPct)}% profit — currently ${state.profitPct.toFixed(2)}%`
+          : !state.touched
+            ? `armed; trigger ${state.triggerPrice} not touched`
+            : 'trigger touched',
+      });
+
+      // Not yet in enough profit, or not pulled back onto the trigger — nothing to do, but the state
+      // is now readable.
+      if (!state.armed) return snapshot();
+      if (!state.touched) return snapshot();
 
       const activationPct = Number(strat.simTslActivationPct);
       const distancePct = Number(strat.simTslDistancePct);
 
+      /**
+       * ⚠️ THE COOLDOWN GUARDS THE RECORD, NOT THE DECISION — and it must not swallow the action.
+       * It exists so a position sitting ON the trigger does not write a `sim_tsl_event` every tick.
+       * But `tighten` is idempotent by construction (a stop that has already moved is no longer an
+       * improvement, so the next tick refuses it), so gating the ACTION on the cooldown would let a
+       * one-second window suppress the only thing the mechanism exists to do.
+       */
+      const decision = simTslActionFor({
+        action,
+        state,
+        currentSl: pos.sl ?? null,
+        side: pos.type === 'buy' ? 'buy' : 'sell',
+      });
+
+      let outcome: 'recorded' | 'tightened' | 'refused' = 'recorded';
+
+      if (decision.do === 'tighten' && decision.newSl != null) {
+        /**
+         * `confidence: 0` IS HONEST HERE. `stop_adjustment.stopConfidence` means "directive
+         * consensus minus opposing", and this row was decided by the BOT's own trailing rule, not by
+         * a directive. Writing a borrowed number would make the audit trail claim a consensus that
+         * never ran; the reason text carries the mechanism instead.
+         */
+        const applied = await this.applyModify(
+          pos,
+          decision.newSl,
+          `sim-TSL | ${decision.why}`,
+          0,
+          pos.type === 'buy' ? 'BUY' : 'SELL',
+          adjustments,
+          false,
+        );
+        outcome = applied ? 'tightened' : 'refused';
+      }
+
       const last = this.simTslLastMomentAt.get(pos.ticket) ?? 0;
-      if (Date.now() - last < this.SIM_TSL_MOMENT_COOLDOWN_MS) return;
+      if (Date.now() - last < this.SIM_TSL_MOMENT_COOLDOWN_MS) return snapshot();
       this.simTslLastMomentAt.set(pos.ticket, Date.now());
 
       this.adjustmentRecorder.recordSimTslEvent({
@@ -2095,12 +2206,18 @@ export class StopGuardianService {
         profitPct: state.profitPct,
         distancePct,
         activationPct,
-        detail: { best: state.best, side: pos.type, watermarkInMemory: true },
+        // ⚠️ NOT HARDCODED ANY MORE. This column is what makes a decision-moment close
+        // distinguishable from the broker stop being hit — #936's own acceptance criterion — and it
+        // was `recorded` for every row until the action existed, so it could not distinguish anything.
+        action: outcome,
+        detail: { best: state.best, side: pos.type, watermarkInMemory: true, why: decision.why },
       });
+      return snapshot();
     } catch (err: any) {
       // ⚠️ An observer must never break the guardian. This is instrumentation, not control flow,
       // and a throw here would abort the tick that does the real stop management.
       this.logger.warn(`sim-TSL observation failed for #${pos?.ticket}: ${err?.message}`);
+      return null;
     }
   }
 
@@ -2227,6 +2344,9 @@ export class StopGuardianService {
     // #1056 — REQUIRED, deliberately: a new push site must state its own outcome rather than
     // inherit a default that would read as a decision nobody made.
     outcome: GuardedPositionOutcome,
+    // #936 completed — optional so a site that runs BEFORE the observer (there is none today, but a
+    // future early-return would be one) cannot accidentally report a state it never computed.
+    simTsl?: SimTslStatus | null,
   ): GuardedPosition {
     return {
       ticket: pos.ticket,
@@ -2245,6 +2365,7 @@ export class StopGuardianService {
       brokerId: pos.brokerId,
       // #1056 — see `GuardedPositionOutcome`. Always a branch that RAN.
       outcome,
+      ...(simTsl ? { simTsl } : {}),
     };
   }
 

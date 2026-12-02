@@ -1482,8 +1482,30 @@ export class TradeHistoryController {
               return acc;
             }, {}),
           ).map(([event, count]) => ({ event, count })),
-          // ⚠️ Stated on the payload so the page cannot imply these are broker actions (#936).
-          note: 'Recorded observations only — no order is sent and no stop is moved from this path.',
+          /**
+           * ── WHAT THE GUARDIAN ACTUALLY DID (#936 completed, 2026-12-02) ──────────────────────────
+           * `action` used to be the constant `'recorded'`, so this block could not distinguish an
+           * observation from a stop that moved. It can now, and the counts are the only place the
+           * difference is visible in aggregate.
+           */
+          byAction: Object.entries(
+            (simTslEvents as any[]).reduce((acc: Record<string, number>, e: any) => {
+              const key = String(e.action ?? 'recorded');
+              acc[key] = (acc[key] ?? 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([action, count]) => ({ action, count })),
+          tightened: (simTslEvents as any[]).filter((e: any) => e.action === 'tightened').length,
+          refused: (simTslEvents as any[]).filter((e: any) => e.action === 'refused').length,
+          /**
+           * ⚠️ THE NOTE USED TO READ *"no order is sent and no stop is moved from this path"* — and
+           * that became A LIE the moment `simTslAction` existed. It is now stated conditionally,
+           * because a bot on `record` and a bot on `tighten` produce rows in the same table and a
+           * single sentence would be false for one of them.
+           */
+          note: 'A row with action `recorded` means the decision point was observed and nothing moved; '
+            + '`tightened` means the broker stop was moved to the trigger; `refused` means a move was '
+            + 'attempted and the bridge said no. Which of those a bot produces is its `simTslAction`.',
         },
       };
     } catch (err) {

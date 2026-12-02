@@ -98,7 +98,21 @@ const KEYS = {
 const LIMITS: Record<keyof ManualTradeDefaults, { min: number; max: number }> = {
   size: { min: 0.001, max: 100 },
   slPct: { min: 0, max: 50 },
-  tpPct: { min: 0, max: 100 },
+  /**
+   * ⚠️ RAISED 100 → 1000 ON 2026-12-02, and the ceiling was never a venue rule.
+   *
+   * This cap applies to the MANUAL-TRADE DEFAULT only. `trading_strategy.tpPct` is a `double` with no
+   * validator, so a bot could always hold any target — the 100 here constrained nothing but a human
+   * typing a default. Measured on a movers session: five trades hit a +100% target exactly, and the
+   * symbol traded to +1801% after they closed. A 100% ceiling makes "let a winner run" unexpressible.
+   *
+   * 1000 rather than 10000 is deliberate — a 1000% target already asks for a tenfold move, which on a
+   * small-cap mover happens and on anything else is a typo. Raising it again is this one number.
+   *
+   * ⚠️ NO EXISTING VALUE MOVES. This is a permission, not a re-tune: every stored default is still what
+   * it was, so no comparison or A/B is invalidated by it.
+   */
+  tpPct: { min: 0, max: 1000 },
   maxPyramidTiers: { min: 1, max: 20 },
 };
 

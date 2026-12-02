@@ -1951,3 +1951,24 @@
   color: var(--text-dim);
   border-color: var(--border);
 }
+
+/* ── The stop's path, as a popover body (2026-12-02) ───────────────────────────────────────────────
+   One row per tightening: when, from → to, and which rule caused it. The column itself says only
+   "3 moves · trail", because the table is twelve columns wide and the detail is a per-trade question. */
+.mvp-stop-path {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.mvp-stop-path__row {
+  display: block;
+  white-space: nowrap;
+}
+
+.mvp-stop-path__clock {
+  display: inline-block;
+  min-width: 42px;
+  color: var(--text-dim);
+}

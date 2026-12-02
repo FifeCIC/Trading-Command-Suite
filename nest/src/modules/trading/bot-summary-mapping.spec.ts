@@ -52,6 +52,9 @@ const PATH_FIELDS: Array<[string, string]> = [
   ['simTslEnabled', 'the simulated-TSL observer silently NEVER fires (#936) — configured, armed, and blind'],
   ['simTslActivationPct', 'the sim-TSL decision moment can never be detected'],
   ['simTslDistancePct', 'the sim-TSL decision moment can never be detected'],
+  // #936 completed 2026-12-02 — the action the guardian reads. Dropped, it fails closed to `record`,
+  // so a bot switched to `tighten` goes on recording forever and nothing says why.
+  ['simTslAction', 'a bot set to `tighten` silently keeps recording and never moves a stop'],
   ['exhaustionObserveEnabled', 'the up-move exhaustion observer bails on EVERY position — it can never fire (#995, measured live 2026-10-09)'],
   ['exhaustionDecelPct', 'the observer cannot arm — and a dropped threshold is indistinguishable from an unconfigured bot'],
 ];
@@ -123,12 +126,14 @@ describe('findAll() must carry every column the trade path reads', () => {
   it('the observer slots carry VALUES, not merely keys — a mapping that always defaults is the same defect', async () => {
     const [summary] = await make({
       ...BOT_ROW,
-      simTslEnabled: true, simTslActivationPct: 0.5, simTslDistancePct: 0.25,
+      simTslEnabled: true, simTslActivationPct: 0.5, simTslDistancePct: 0.25, simTslAction: 'tighten',
       exhaustionObserveEnabled: true, exhaustionDecelPct: 20,
     }).findAll();
     expect(summary.simTslEnabled).toBe(true);
     expect(summary.simTslActivationPct).toBe(0.5);
     expect(summary.simTslDistancePct).toBe(0.25);
+    // #936 completed — the ACTION must survive the mapping, or `tighten` is unreachable.
+    expect(summary.simTslAction).toBe('tighten');
     expect(summary.exhaustionObserveEnabled).toBe(true);
     expect(summary.exhaustionDecelPct).toBe(20);
   });

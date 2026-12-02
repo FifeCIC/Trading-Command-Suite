@@ -114,7 +114,14 @@ export interface SeedTradingStrategy {
    * the trade has made a third of its target), `distance` ≈ ⅓ of its `slPct` (give back a third of
    * the stop before the moment is recorded). Stated so the choice is auditable and re-derivable.
    */
-  simTsl?: { enabled: boolean; activationPct: number; distancePct: number };
+  /**
+   * ⚠️ `action` IS OPTIONAL AND IS *NOT* CONVERGED (2026-12-02, #936 completed). Declaring it here
+   * sets it on CREATE only, which is all a fresh install needs — the column's own default is
+   * `record`. It is deliberately absent from the convergence path because a seed run would then own
+   * a value that decides whether a real broker stop moves; the operator's choice must survive a
+   * reinstall, not be overwritten by it. See the DECISION marker in `seedDefaults()`.
+   */
+  simTsl?: { enabled: boolean; activationPct: number; distancePct: number; action?: 'record' | 'tighten' };
   /**
    * THEORY — what this COMPLETE strategy intends, in prose a human reads (#689 mirror, 2026-11-03).
    *

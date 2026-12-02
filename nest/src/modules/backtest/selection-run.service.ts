@@ -72,6 +72,8 @@ import {
   type StoredSelection,
 } from './selection-profile';
 import { EXECUTION_SEMANTICS } from '../../common/trading/execution-semantics';
+// The trail's own decision function, so "is a trail armed" cannot disagree with the engine.
+import { simTslPlan } from './sim-tsl';
 // ONE definition of the trade profit factor, so a record's factor and its P/L describe one sample.
 import { tradeProfitFactor } from './profit-factor';
 // #1341 — the best result per test, so a tuning loop cannot "improve" its way below an earlier best.
@@ -90,6 +92,9 @@ import { summariseFillGap, type FillGapSummary } from '../../common/trading/exit
 import { parityExposure, type ParityExposure } from '../../common/trading/parity-exposure';
 // #1345 — can this run close a trade at all? The answer is arithmetic, not a hunch.
 import { viabilityOf, sessionSpanMinutes, type Viability } from '../../common/trading/backtest-viability';
+// The engine's own trail shape — so an override here cannot be a different structure from the one
+// `mergeBotConfig()` produces, which is the class of drift that made `simTslEnabled` misleading (#1294).
+import type { StopPlan } from './backtest.service';
 import { APP_VERSION } from '../../version';
 import {
   rankBotCandidates,
@@ -184,6 +189,24 @@ export interface SelectionRunRequest {
   minComposite?: number;
   accountSize?: number;
   commission?: number;
+  /**
+   * ── THE TRAIL, AS AN EXPERIMENT INPUT (2026-12-02) ───────────────────────────────────────────────
+   *
+   * Both movers bots carry `simTslEnabled = 1` with `simTslActivationPct` / `simTslDistancePct` NULL, so
+   * `simTslPlan()` refuses and **no trailing stop has ever run in a movers backtest**. The trail could
+   * therefore only be studied by EDITING a live bot — which is the in-place maths change the owner's
+   * A/B policy forbids (`maths-change-requires-ab.instructions.md`: *"We're not editing the maths
+   * without A/B testing in place going forward"*).
+   *
+   * This field is the A/B: the same day, the same bot, the same bracket, one run with a plan and one
+   * without, and **nothing stored is overwritten**. It carries the same precedence the engine already
+   * gives an explicit override (`bot-config.ts`: an explicit `stopPlan` on the request ALWAYS wins), so
+   * the two routes cannot disagree about what "the bot's trail" means.
+   *
+   * ⚠️ ABSENT IS NOT "NO TRAIL". Absent means *use the bot's own configuration*, which for these bots is
+   * no trail. The `trail-not-armed` caveat is what says so; this field is how a reader answers it.
+   */
+  stopPlan?: StopPlan;
 }
 
 export interface SelectionSymbolResult {
@@ -418,7 +441,9 @@ export interface SelectionCaveat {
      * The ENGINE's own statements, passed through verbatim — including the parity register's only `gap`
      * (scale-in not modelled). Register row 300.
      */
-    | 'engine-caveats';
+    | 'engine-caveats'
+    /** The bot declares a trail but has not armed it — no stop moves and no `TRAIL` exits are possible. */
+    | 'trail-not-armed';
   /** Two or three words, for scanning a column rather than reading sentences. */
   label: string;
   /** WHICH FIGURE this qualifies — the table's second column. */
@@ -631,6 +656,20 @@ export class SelectionRunService {
        */
       stopLoss: typeof t.stopLoss === 'number' ? t.stopLoss : null,
       takeProfit: typeof t.takeProfit === 'number' ? t.takeProfit : null,
+      /**
+       * Excursion, carried for the page's "peak during / worst during" columns (2026-12-02). The engine
+       * has recorded both since 2026-10-29; this wrapper read `.trades`, `.id` and `.persisted` and let
+       * them fall on the floor, so no page could show how far a position actually travelled.
+       */
+      maxFavourablePct: typeof t.maxFavourablePct === 'number' ? t.maxFavourablePct : null,
+      maxAdversePct: typeof t.maxAdversePct === 'number' ? t.maxAdversePct : null,
+      barsHeld: typeof t.barsHeld === 'number' ? t.barsHeld : null,
+      /**
+       * The stop's path (2026-12-02). ⚠️ AN EMPTY ARRAY IS CARRIED, not omitted: on a bot with no
+       * tightening rules "the stop never moved" is the answer a reader needs, and dropping the field
+       * would make it indistinguishable from "this run predates the recording".
+       */
+      stopMoves: Array.isArray(t.stopMoves) ? t.stopMoves : [],
       // ⚠️ THE REASON, so a table can say WHICH refusal rather than "refused" (2026-11-23).
       selectionReason: keptSet.has(t)
         ? null
@@ -749,7 +788,43 @@ export class SelectionRunService {
       tpPct: request.tpPct,
       minComposite: request.minComposite,
       accountSize: request.accountSize,
+      // So the trade-management table names the trail THIS RUN used, not the one the bot would have
+      // used. Without it a request-supplied plan is invisible and the two arms read identically.
+      stopPlan: request.stopPlan,
     });
+    /**
+     * ── IS A TRAIL ACTUALLY ARMED? (2026-12-02) ────────────────────────────────────────────────────
+     * Asked through `simTslPlan()` — the SAME function `mergeBotConfig()` uses to build `stopPlan` —
+     * rather than re-deriving "both percentages are positive" here. A second derivation is a second
+     * answer waiting to disagree with the engine, which is exactly how `simTslEnabled` came to be
+     * displayed as ON for a bot the engine backtested with no trail at all (#1294).
+     *
+     * ⚠️ AN EXPLICIT `request.stopPlan` COUNTS AS ARMED (2026-12-02). Without this the caveat would
+     * shout "no trail running" at a run that passed one — a false alarm on the exact field a reader
+     * open the caveats to check, which is worse than silence because the next one gets ignored.
+     *
+     * `null` bot → `false`: a run with no bot has no declared switch to arm.
+     *
+     * ── DECISION (2026-12-02, primary) ──
+     * WHAT:      the trail became a request INPUT (`SelectionRunRequest.stopPlan`) and a caveat,
+     *            instead of a bot value anybody would have to edit to study it.
+     * WHY:       measured on 2026-11-11, arming a 10/5 trail moved the headline 18,253.22 →
+     *            5,446.62 (−12,806.60) while moving REALISED −431.13 → +4,159.98. A change that
+     *            looks catastrophic on the total and is the only arm that made money cannot be
+     *            judged from the incumbent, and the incumbent's total was 102.4% unrealised.
+     * INSTEAD OF: setting `simTslActivationPct`/`simTslDistancePct` on both movers bots, which
+     *            replaces the configuration every stored run was measured against.
+     * REVERSE BY: deleting `stopPlan` from `SelectionRunRequest`, this flag, the `trail-not-armed`
+     *            caveat row, and `src/features/movers-strategy/pl-mix.js`.
+     * REGISTER:  docs/SETTLED-DECISIONS.md row 325
+     * GUARD:     src/features/movers-strategy/pl-mix.test.js (15) · the caveat observed to fire on
+     *            11 Nov and observed SILENT with a plan passed.
+     */
+    const trailArmed = request.stopPlan
+      ? true
+      : bot
+        ? simTslPlan(bot.simTslEnabled, bot.simTslActivationPct, bot.simTslDistancePct) !== null
+        : false;
     const tradeConfig = {
       bot: bot
         ? {
@@ -919,6 +994,9 @@ export class SelectionRunService {
           minComposite: request.minComposite,
           accountSize: request.accountSize,
           commission: request.commission,
+          // An explicit trail wins over the bot's own (#1294's precedence), which is what makes the
+          // armed-vs-unarmed comparison one call rather than one bot edit.
+          ...(request.stopPlan ? { stopPlan: request.stopPlan } : {}),
           // Bar-level evidence for the depth view, on request only.
           includeBreakdown: request.includeBreakdown,
           fullScoreSeries: request.includeBreakdown,
@@ -1288,6 +1366,31 @@ export class SelectionRunService {
           `The engine qualified this run itself, on every symbol: ${engineCaveats.join(' ')}`,
       });
     }
+    /**
+     * ── A DECLARED TRAIL THAT ARMS NOTHING (2026-12-02) ─────────────────────────────────────────────
+     * `simTslPlan()` needs three columns — the switch, an activation % and a distance % — and refuses to
+     * invent either number, correctly: a default would silently tighten every bot's stops.
+     *
+     * But the REFUSAL was silent. Measured on `Movers V1 Long Bot`: `simTslEnabled = 1` with both
+     * percentages NULL, so no trail ran, and **zero `TRAIL` exits** in the population — while the page's
+     * config row said "on". The owner's verdict on discovering it: *"this should have been done weeks
+     * ago"*. A switch that reads on and arms nothing is the exact shape this repo designs against, so it
+     * is now a CAVEAT on every run that has it, not a detail in a table eleven steps down.
+     */
+    if (bot?.simTslEnabled && !trailArmed) {
+      caveatRows.push({
+        code: 'trail-not-armed',
+        label: 'No trail running',
+        qualifies: 'Stop moves, P/L',
+        gist: 'trail on, but not armed',
+        text:
+          'The bot has its trailing-stop switch ON, but `simTslActivationPct` and `simTslDistancePct` are '
+          + 'NULL — so `simTslPlan()` returns null, the engine applies NO trailing stop, and the stop never '
+          + 'moves. Every position in this run ran on its original bracket. Any peak it reached was given '
+          + 'back unprotected.',
+      });
+    }
+
     const caveats = caveatRows.map((r) => r.text);
 
     /**

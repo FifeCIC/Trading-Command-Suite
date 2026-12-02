@@ -436,28 +436,49 @@ export const BOT_RULES: BotRule[] = [
       'value triggers NO close (a typo must never flatten a position) and is reported in ' +
       '`lastSummary.boundaryInvalid` instead of being silently ignored.' },
 
-  // ── the DECISION MOMENT (#936, R20=A 2026-09-24) ────────────────────────────────────────────
-  // ⚠️ `display-only` IS THE HONEST STATUS, not a placeholder. A reader exists and runs each
-  // tick, so this is NOT `none` — but it places no order and moves no stop, so it is NOT `live`
-  // either. It explains a trade; it does not shape one. Promotion to trade-shaping is a maths
-  // change and needs an A/B copy, which #929 currently blocks.
-  { field: 'simTslEnabled', label: 'Simulated TSL', stage: 'exit', enforcement: 'display-only',
+  // ── the DECISION MOMENT (#936, R20=A 2026-09-24 — COMPLETED 2026-12-02) ─────────────────────
+  // ⚠️ THESE ARE `live` NOW, AND `display-only` WOULD BE THE WRONG WORD FOR A DIFFERENT REASON THAN
+  // IT WAS THE RIGHT ONE BEFORE. Until `simTslAction` existed these fields reached a reader and
+  // nothing else, so `display-only` was honest. They now decide whether a REAL broker stop moves —
+  // but only in combination with the action, which is why each caveat names that dependency rather
+  // than claiming the threshold alone is a live control.
+  // `validate-rule-enforcement.cjs` requires this file and the guardian's own mechanism list to use
+  // the same word for the same field; it caught the disagreement created by promoting only one side.
+  { field: 'simTslEnabled', label: 'Simulated TSL', stage: 'exit', enforcement: 'live',
     enforcedBy: 'nest/src/modules/automation/stop-guardian.service.ts',
     summary:
-      'Arms a second, TIGHTER threshold that is NEVER sent to the broker. Touching it is a ' +
-      'DECISION MOMENT — may close, may hold, may tighten further — recorded in `sim_tsl_event`.',
+      'Arms a second, TIGHTER threshold on the broker stop. Touching it is a DECISION MOMENT — ' +
+      'recorded in `sim_tsl_event` — and what else happens is chosen by `simTslAction`.',
     caveat:
-      '⚠️ Default OFF, and it only OBSERVES. No order is placed and no stop is moved from this ' +
-      'path, so it cannot lock in profit yet; it records that the moment occurred so it becomes ' +
-      'measurable.' },
-  { field: 'simTslActivationPct', label: 'Sim-TSL activation %', stage: 'exit', enforcement: 'display-only',
+      '⚠️ Default OFF, and on its own this switch only OBSERVES. It moves a stop only when ' +
+      '`simTslAction` is `tighten`.' },
+  { field: 'simTslActivationPct', label: 'Sim-TSL activation %', stage: 'exit', enforcement: 'live',
     enforcedBy: 'nest/src/modules/automation/stop-guardian.service.ts',
     summary: 'Profit % at which the simulated threshold arms. NULL = not configured.',
-    caveat: '⚠️ Arms nothing unless `simTslEnabled` is on AND this is set.' },
-  { field: 'simTslDistancePct', label: 'Sim-TSL trail distance %', stage: 'exit', enforcement: 'display-only',
+    caveat: '⚠️ Arms nothing unless `simTslEnabled` is on AND this is set AND the action is `tighten`.' },
+  { field: 'simTslDistancePct', label: 'Sim-TSL trail distance %', stage: 'exit', enforcement: 'live',
     enforcedBy: 'nest/src/modules/automation/stop-guardian.service.ts',
     summary: 'The tighter trail distance, measured back from the best price reached. NULL = not configured.',
-    caveat: '⚠️ Never sent to the broker — the declared stop remains the real risk.' },
+    caveat: '⚠️ Sent to the broker only when the action is `tighten`; otherwise the declared stop is the only real risk.' },
+
+  // ── #936 COMPLETED (2026-12-02): WHAT A DECISION POINT MAY DO ────────────────────────────────
+  // `live` and NOT `display-only`, for the same reason `takeProfitAmount` is: an action of `tighten`
+  // writes to a REAL broker stop. The two values, and the one it must never do:
+  //   · `record`  — the incumbent. Nothing moves. This is why the column ships without an A/B copy:
+  //                 the default reproduces the old behaviour exactly on all 79 stored bots.
+  //   · `tighten` — the broker stop moves to the trigger, only ever in the improving direction
+  //                 (`simTslActionFor()` refuses a loosening write, an unlocked stop, and an
+  //                 unarmed or untouched moment).
+  //   · anything else — reads as `record`. Failing CLOSED matters on a field that moves money.
+  { field: 'simTslAction', label: 'Sim-TSL action', stage: 'exit', enforcement: 'live',
+    enforcedBy: 'nest/src/modules/automation/stop-guardian.service.ts',
+    summary:
+      'What a touched decision point does: `record` (default) records it and moves nothing; ' +
+      '`tighten` moves the BROKER stop to the trigger.',
+    caveat:
+      '⚠️ `tighten` changes how a real position is managed, so it is per-bot and defaults to ' +
+      '`record`. It never loosens a stop, never acts on a position with no stop, and never acts ' +
+      'before the activation threshold is reached. An unrecognised value reads as `record`.' },
 
   // ── money take-profit (2026-11-06) ─────────────────────────────────────────────────────────
   // `live` and NOT `display-only`: this one CLOSES the position. That is the difference from the

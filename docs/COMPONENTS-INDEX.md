@@ -53,7 +53,7 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | [`LoadingOrbit`](../src/components/LoadingOrbit.jsx) | LoadingOrbit — "something is happening, and there is no shape to draw". | primitive | 5 | `label`, `size`, `onAccent`, `className` | — | — | — | 44 |
 | [`MainTopInfo`](../src/components/MainTopInfo.jsx) | *no description* | primitive | 5 | `explanation` | — | — | — | 44 |
 | [`MarketTape`](../src/components/MarketTape.jsx) | *no description* | primitive | 5 | `sessions`, `events`, `providers`, `auto`, `next`, `news`, `trade`, `uptime`, `label`, `defaultOn`, `set`, `queryFn`, `refetchInterval`, `staleTime`, `retry` | — | 1 | 30 | 542 |
-| [`MoversDepthPanel`](../src/components/backtest/MoversDepthPanel.jsx) | MoversDepthPanel — ONE session, taken apart: the ladder, the bars, the decisions, the decomposition. | primitive | 5 | `entry`, `exit`, `quiet`, `TARGET`, `SL`, `TIME`, `SESSION`, `TRAIL`, `EOD` | yes | 1 | 4 | 716 |
+| [`MoversDepthPanel`](../src/components/backtest/MoversDepthPanel.jsx) | MoversDepthPanel — ONE session, taken apart: the ladder, the bars, the decisions, the decomposition. | primitive | 5 | `entry`, `exit`, `quiet`, `TARGET`, `SL`, `TIME`, `SESSION`, `TRAIL`, `EOD` | yes | 1 | 4 | 852 |
 | [`ReplayPlayer`](../src/components/backtest/replay/ReplayPlayer.jsx) | ReplayPlayer — play a backtest run forward and WATCH it trade (#819). | primitive | 5 | `runId` | — | — | 5 | 414 |
 | [`SignalCard`](../src/components/SignalCard.jsx) | SignalCard — the ONE signal-card presentation, shared by Signals Overview and the META.Stack Cockpit. | primitive | 5 | `envelope`, `dismissHours`, `onDismissed`, `defaults` | — | 5 | 8 | 481 |
 | [`Sparkline`](../src/components/Sparkline.jsx) | Sparkline — a shape, not a chart. | primitive | 5 | `series`, `width`, `height`, `label`, `className` | — | — | — | 54 |
@@ -64,6 +64,7 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | [`DirectiveSettingsPanel`](../src/components/backtest/DirectiveSettingsPanel.jsx) | DirectiveSettingsPanel — step 4 of **Backtesting Protocols** (requirement, 2026-10-27). | shared | 4 | `protocolSlug` | — | — | 7 | 691 |
 | [`EquityCurveChart`](../src/components/backtest/charts/EquityCurveChart.jsx) | *no description* | shared | 4 | `equityData`, `symbol`, `height` | — | 1 | 14 | 245 |
 | [`LoopControls`](../src/components/LoopControls.jsx) | LoopControls — the automation loop's controls, on the Dashboard. | shared | 4 | `variant` | — | — | — | 128 |
+| [`QualifierStrip`](../src/components/QualifierStrip.jsx) | QualifierStrip — what qualifies a set of figures, as a ROW OF CHIPS, with the sentences on demand. | shared | 4 | `item` | — | — | — | 86 |
 | [`SetupBanner`](../src/components/SetupBanner.jsx) | SetupBanner — first-run onboarding prompt. | shared | 4 | — | — | 1 | — | 111 |
 | [`StatCard`](../src/components/backtest/StatCard.jsx) | StatCard — one tile in the backtest Result grid, with an explanation that appears on HOVER AFTER | shared | 4 | `toneClass`, `valueClass`, `value`, `label` | — | — | — | 89 |
 | [`StepAccordion`](../src/components/StepAccordion.jsx) | StepAccordion — one STEP of a working page, collapsible, with the answer in its header. | shared | 4 | `pageId`, `id`, `step`, `title`, `purpose`, `meta`, `defaultOpen`, `openSignal`, `actions`, `children` | — | — | — | 161 |
@@ -83,7 +84,6 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | [`ParityStep`](../src/features/movers-strategy/ParityStep.jsx) | ParityStep — WHAT THIS RUN CANNOT REPRODUCE OF THE LIVE ACCOUNT. | shared | 3 | `shared`, `divergent`, `population`, `model`, `gap` | — | — | — | 206 |
 | [`ProtocolCarousel`](../src/components/ProtocolCarousel.jsx) | ProtocolCarousel — a fixed panel that shows ONE protocol at a time and lets the wheel scroll | shared | 3 | `items`, `value`, `onChange`, `label`, `emptyMessage` | — | — | 2 | 311 |
 | [`PwaInstallPrompt`](../src/components/PwaInstallPrompt.jsx) | *no description* | shared | 3 | — | — | — | — | 94 |
-| [`QualifierStrip`](../src/components/QualifierStrip.jsx) | QualifierStrip — what qualifies a set of figures, as a ROW OF CHIPS, with the sentences on demand. | shared | 3 | `item` | — | — | — | 86 |
 | [`RegisterSymbolOverlay`](../src/components/RegisterSymbolOverlay.jsx) | RegisterSymbolOverlay — ONE overlay for "register this symbol and add it to a watchlist", | shared | 3 | `ticker`, `onClose` | — | — | 1 | 229 |
 | [`ResultByDayStep`](../src/features/movers-strategy/ResultByDayStep.jsx) | ResultByDayStep — one row per session: what the screen offered, what the ranking picked, what it made. | shared | 3 | `sort` | yes | 1 | 2 | 217 |
 | [`StatusBadge`](../src/components/StatusBadge.jsx) | StatusBadge — Reusable themed status pill/chip. | shared | 3 | `status`, `children`, `className` | — | — | — | 17 |
@@ -92,7 +92,7 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | [`BacktestSettingsInventory`](../src/components/backtest/BacktestSettingsInventory.jsx) | *no description* | shared | 2 | `honoured`, `cls`, `help`, `ignored`, `label`, `reportedOnly`, `botId` | — | — | 2 | 226 |
 | [`BeginnerGuide`](../src/components/BeginnerGuide.jsx) | BeginnerGuide — two dismissable education containers | shared | 2 | `directive` | — | 1 | — | 387 |
 | [`CockpitPanelCard`](../src/components/CockpitPanelCard.jsx) | CockpitPanelCard — the ONE compact card for cockpit columns with no existing shared card. | shared | 2 | `up`, `down`, `short`, `both`, `warn`, `muted`, `subtitle` | — | — | — | 68 |
-| [`DirectiveRecordStep`](../src/features/movers-strategy/DirectiveRecordStep.jsx) | DirectiveRecordStep — WHAT EACH DIRECTIVE HAS ACTUALLY SCORED AND PREDICTED. | shared | 2 | `insufficient`, `negative`, `days` | — | — | — | 247 |
+| [`DirectiveRecordStep`](../src/features/movers-strategy/DirectiveRecordStep.jsx) | DirectiveRecordStep — WHAT EACH DIRECTIVE HAS ACTUALLY SCORED AND PREDICTED. | shared | 2 | `insufficient`, `negative`, `days` | — | — | — | 308 |
 | [`ErrorBoundary`](../src/components/ErrorBoundary.jsx) | React class component that catches render errors in its subtree. | shared | 2 | — | — | — | — | 62 |
 | [`LadderPanels`](../src/components/LadderPanels.jsx) | LadderPanels — the Ladder family's shared page furniture. | shared | 2 | `rankBy`, `onRankBy`, `ageFilter`, `onAgeFilter`, `marketFilter`, `onMarketFilter`, `search`, `onSearch`, `searchAriaLabel`, `children` | — | — | — | 153 |
 | [`LastUpdated`](../src/components/LastUpdated.jsx) | *no description* | shared | 2 | `at`, `inline` | — | — | — | 44 |

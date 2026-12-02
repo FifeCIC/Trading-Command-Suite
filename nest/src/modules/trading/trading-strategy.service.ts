@@ -662,6 +662,15 @@ export class TradingStrategyService {
         simTslEnabled: s.simTslEnabled ?? false,
         simTslActivationPct: s.simTslActivationPct ?? null,
         simTslDistancePct: s.simTslDistancePct ?? null,
+        /**
+         * ⚠️ #936 COMPLETED (2026-12-02) — OMITTING THIS IS THE SAME SILENT FAILURE AS ABOVE.
+         * The guardian reads the action off THIS summary. Without the line, `strat.simTslAction` is
+         * `undefined`, `parseSimTslAction()` fails closed to `record`, and a bot an operator had set
+         * to `tighten` would go on recording forever with nothing anywhere saying why — the exact
+         * shape that made `simTslEnabled` and `exhaustionObserveEnabled` invisible before.
+         * ⇒ A column added to `trading_strategy` must be added HERE in the same change.
+         */
+        simTslAction: s.simTslAction ?? 'record',
         exhaustionObserveEnabled: s.exhaustionObserveEnabled ?? false,
         exhaustionDecelPct: s.exhaustionDecelPct ?? null,
         minComposite: s.minComposite,
@@ -1096,6 +1105,29 @@ export class TradingStrategyService {
   async update(id: string, data: Record<string, any>) {
     const existing = await this.prisma.tradingStrategy.findUnique({ where: { id } });
     if (!existing) throw new BadRequestException('Strategy not found');
+
+    /**
+     * ⚠️ THE TRAIL ACTION IS REFUSED AT THE WRITE, NOT COERCED (2026-12-02, #936 completed).
+     *
+     * `parseSimTslAction()` fails CLOSED at the read site — anything unrecognised reads as `record`,
+     * so a bad value can never move a broker stop. That is the protection that matters, and it is
+     * the wrong place for the only check: storing `tightne` would leave a bot that looks configured
+     * and behaves as `record`, with nothing anywhere saying the edit did not take. The guardian would
+     * be right and the operator would be wrong, silently.
+     *
+     * So the write refuses, names the two values, and stores nothing. `update()` is otherwise a
+     * pass-through to Prisma, which is why this is the only field checked here: it is the only one
+     * whose value decides whether money moves.
+     */
+    if (data.simTslAction !== undefined && data.simTslAction !== null) {
+      const wanted = String(data.simTslAction);
+      if (wanted !== 'record' && wanted !== 'tighten') {
+        throw new BadRequestException(
+          `simTslAction must be 'record' or 'tighten' — refusing to store '${wanted.slice(0, 20)}'. `
+          + `'record' observes the decision point and moves nothing; 'tighten' moves the broker stop to it.`,
+        );
+      }
+    }
 
     // ⚠️ #963 / decision 25 invariant 6 — a RUNNING comparison freezes both sides. This is FIRST,
     // before the ceiling gate, because it is about the validity of an in-flight measurement
@@ -3423,7 +3455,11 @@ export class TradingStrategyService {
      * the convergence path accepts whichever arrived. Declaring both is what stops "the seed says
      * the trail is on" and "the row says it is off" from being a silent disagreement.
      */
-    simTsl?: { enabled: boolean; activationPct: number; distancePct: number };
+    /**
+   * ⚠️ `action` IS CREATE-ONLY, NOT CONVERGED (2026-12-02, #936 completed). See the DECISION marker
+   * in `seedDefaults()` — a seed run must never own a value that decides whether a real stop moves.
+   */
+  simTsl?: { enabled: boolean; activationPct: number; distancePct: number; action?: 'record' | 'tighten' };
     theory?: string | null;
     theoryKind?: 'asymmetry' | 'participation' | 'regime' | 'control' | null;
   }>, opts?: {
@@ -3865,6 +3901,26 @@ export class TradingStrategyService {
                   simTslDistancePct: s.simTsl.distancePct ?? null,
                 }
               : {}),
+
+            /**
+             * ── DECISION (2026-12-02, primary) ──
+             * WHAT:      `simTslAction` is written on CREATE only, and deliberately NOT converged.
+             * WHY:       every other seed field above is safe to converge because the worst case is
+             *            extra measurement. This one decides whether a REAL broker stop moves. A
+             *            convergence here means a seed run — scheduled, CI, or a reinstall — can
+             *            silently arm (`tighten`) or silently disarm (`record`) the post-entry
+             *            protection on a live position, and the operator who chose the value is
+             *            the last to know. That is the failure `#833` already paid for once, when
+             *            converging a stale seed reverted five bots and nulled four time-stops.
+             * INSTEAD OF: declaring it in `desired` beside `simTslEnabled`, which reads as
+             *            consistent and is not.
+             * REVERSE BY: adding `simTslAction: s.simTsl.action ?? 'record'` to the convergence
+             *            block at the same time a seed bot is given an explicit action, and accepting
+             *            that a re-seed then owns the value.
+             * REGISTER:  docs/SETTLED-DECISIONS.md row 326
+             * GUARD:     `strategy-seed-convergence.spec.ts` asserts the action SURVIVES a seed run.
+             */
+            ...(s.simTsl?.action ? { simTslAction: s.simTsl.action } : {}),
             // THEORY + KIND (2026-11-03) — the narrative half of a complete strategy. ⚠️ `undefined`
             // means the seed has no opinion and the slot is left alone; declared means converge.
             ...(s.theory !== undefined ? { theory: s.theory } : {}),

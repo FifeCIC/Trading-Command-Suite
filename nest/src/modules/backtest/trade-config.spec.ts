@@ -151,10 +151,16 @@ describe('trade-config — the stop rows read as one group (2026-11-23)', () => 
     const rows = buildTradeConfig(BOT);
     const iSl = rows.findIndex((r) => r.id === 'slPct');
     const iTrail = rows.findIndex((r) => r.id === 'simTslEnabled');
+    // ⚠️ #936 COMPLETED 2026-12-02 — the ACTION belongs inside this group, not after it. It is the
+    // third thing that decides where a loss stops being taken (fixed stop → what moves it → what the
+    // move is allowed to do), so the group stays contiguous and `stopGuard` still follows it. This
+    // extends the guard rather than relaxing it: the order is asserted row by row.
+    const iAction = rows.findIndex((r) => r.id === 'simTslAction');
     const iGuard = rows.findIndex((r) => r.id === 'stopGuard');
     expect(iSl).toBeGreaterThanOrEqual(0);
     expect(iTrail).toBe(iSl + 1);
-    expect(iGuard).toBe(iTrail + 1);
+    expect(iAction).toBe(iTrail + 1);
+    expect(iGuard).toBe(iAction + 1);
   });
 
   /**
@@ -199,5 +205,44 @@ describe('trade-config — the description follows the box (2026-11-23)', () => 
     expect(sl.effectTemplate!.zero).toBe(sl.effect);
     const tp = buildTradeConfig({ ...BOT, tpPct: 0 }).find((r) => r.id === 'tpPct')!;
     expect(tp.effectTemplate!.zero).toBe(tp.effect);
+  });
+
+  /**
+   * ── #1294 IN THE OTHER DIRECTION (2026-12-02) ────────────────────────────────────────────────────
+   * A run may now carry its OWN trail (`SelectionRunRequest.stopPlan`) so the trail can be compared
+   * without editing a live bot. Every other number in this table is read from the bot, so without the
+   * request being consulted the table printed *"NO trailing stop is applied"* on a run whose engine
+   * moved the stop on every favourable bar — telling a reader a protection does not exist when it
+   * does, which makes the two arms of the comparison read as the same thing twice.
+   *
+   * ⚠️ BOTH DIRECTIONS ARE ASSERTED. The second half proves the sentence still says NOT APPLIED when
+   * no plan was passed — otherwise "always report a trail" would pass this test and be wrong.
+   */
+  it('▶ CANARY — a trail passed on the request is reported as this run’s trail, and only then', () => {
+    const halfConfigured = { ...BOT, simTslEnabled: 1, simTslActivationPct: null, simTslDistancePct: null };
+
+    const without = get(buildTradeConfig(halfConfigured), 'simTslEnabled');
+    expect(without).toMatchObject({ applied: false, source: 'bot', value: 'on' });
+    expect(without.effect).toMatch(/NO trailing stop is applied/);
+
+    const withPlan = get(
+      buildTradeConfig(halfConfigured, { stopPlan: { lockAtPct: 10, trailPct: 5 } }),
+      'simTslEnabled',
+    );
+    expect(withPlan).toMatchObject({ applied: true, source: 'request', value: 'on' });
+    expect(withPlan.effect).toMatch(/10% ahead/);
+    expect(withPlan.effect).toMatch(/5% behind/);
+    expect(withPlan.note).toMatch(/SET BY THIS REQUEST/);
+    // The bot's own switch is unchanged: the override is a property of the RUN, not of the bot.
+    expect(withPlan.botValue).toBe('on');
+  });
+
+  it('a half-passed plan is not a trail — one number cannot arm it', () => {
+    const row = get(
+      buildTradeConfig({ ...BOT, simTslEnabled: 0 }, { stopPlan: { lockAtPct: 10 } }),
+      'simTslEnabled',
+    );
+    expect(row.applied).toBe(false);
+    expect(row.effect).toMatch(/never moves/);
   });
 });

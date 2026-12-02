@@ -1251,3 +1251,114 @@ describe('StopGuardianService — MONEY take-profit (takeProfitAmount)', () => {
     expect(closes).toHaveLength(1);
   });
 });
+
+/**
+ * ── #936 COMPLETED (2026-12-02): THE DECISION POINT NOW HAS AN ACTION ─────────────────────────────
+ *
+ * `simulated-tsl.spec.ts` proves the DECISION (`simTslActionFor`) in isolation. This block proves the
+ * WIRING, which is the half that actually failed for `simTslEnabled` in 2026-11 (the column was read
+ * off a summary that never carried it, so the observer was configured, armed and blind). A pure
+ * function that nothing calls is the same decoration as a guard that never runs.
+ *
+ * ⚠️ TWO TICKS ARE REQUIRED, AND THAT IS THE MECHANICS RATHER THAN A TEST CONVENIENCE. The watermark
+ * starts empty and is seeded from the CURRENT price on the first observation, so on tick 1 the best
+ * price IS the current price and the trigger sits `distancePct` below it — untouchable by definition.
+ * A trail becomes touchable only after price has advanced and fallen back.
+ */
+describe('StopGuardianService — sim-TSL action (#936 completed)', () => {
+  const created: any[] = [];
+  afterEach(() => { for (const s of created.splice(0)) s.stop(); });
+
+  function make(opts: { action?: string; price: () => number }) {
+    const modifies: Array<{ ticket: number; sl: number }> = [];
+    const events: any[] = [];
+    const manager: any = {
+      getAllPositions: jest.fn(async () => [{
+        ticket: 777, symbol: 'XAUUSD', type: 'buy', volume: 0.1,
+        priceOpen: 100, priceCurrent: opts.price(), sl: 95, tp: 130, profit: 11, brokerId: 2, comment: 'TCS X',
+      }]),
+      getCandles: jest.fn().mockResolvedValue([]),
+      getBrokerIds: jest.fn(() => [2]),
+      closePosition: jest.fn().mockResolvedValue({ ok: true }),
+      modifyOrder: jest.fn(async (ticket: number, sl: number) => { modifies.push({ ticket, sl }); return { ok: true }; }),
+    };
+    const recorder = {
+      recordAdjustment: jest.fn(),
+      recordSimTslEvent: jest.fn((e: any) => events.push(e)),
+      recordExhaustionEvent: jest.fn(),
+    };
+    const service: any = new StopGuardianService(
+      {
+        findAll: jest.fn().mockResolvedValue([{
+          id: 'bot-tsl', name: 'X', symbol: 'XAUUSD', active: true, mode: 'auto', magic: 234777,
+          slPct: 5, tpPct: 30, baseSize: 0.1,
+          // activation 2% => armed at 102; distance 0.5% => trigger = best x 0.995
+          simTslEnabled: true, simTslActivationPct: 2, simTslDistancePct: 0.5,
+          simTslAction: opts.action ?? 'record',
+        }]),
+      } as any,
+      { runAll: jest.fn().mockResolvedValue(new Map()) } as any,
+      manager,
+      recorder as any,
+      undefined, undefined, undefined,
+      { trade: { updateMany: jest.fn(), findFirst: jest.fn() } } as any,
+    );
+    service.state.enabled = true;
+    created.push(service);
+    return { service, modifies, events };
+  }
+
+  /** Tick 1 at the high (seeds the watermark), tick 2 after the pullback (touches the trigger). */
+  async function twoTicks(action?: string) {
+    let price = 112;
+    const h = make({ action, price: () => price });
+    await h.service.tick();      // best = 112, trigger = 111.44, NOT touched
+    price = 111;                 // falls onto the trigger
+    await h.service.tick();
+    return h;
+  }
+
+  it('▶ CANARY — `tighten` MOVES the broker stop to the trigger and says so', async () => {
+    const { modifies, events } = await twoTicks('tighten');
+
+    expect(modifies).toHaveLength(1);
+    expect(modifies[0].ticket).toBe(777);
+    expect(modifies[0].sl).toBeCloseTo(111.44, 6);
+
+    // The decisive assertion: the EVENT carries what happened, not the constant it used to be.
+    expect(events).toHaveLength(1);
+    expect(events[0].action).toBe('tightened');
+    expect(events[0].strategyName).toBe('X');
+  });
+
+  it('▶ CANARY — `record` (the default) records the SAME moment and touches no broker stop', async () => {
+    const { modifies, events } = await twoTicks('record');
+
+    expect(modifies).toHaveLength(0);      // nothing sent — this is every one of the 79 stored bots
+    expect(events).toHaveLength(1);
+    expect(events[0].action).toBe('recorded');
+    // Same trigger price either way: the DECISION is identical, only the action differs. If these
+    // ever diverge, the two arms are not measuring the same moment and the comparison is void.
+    expect(events[0].triggerPrice).toBeCloseTo(111.44, 6);
+  });
+
+  it('a broker REFUSAL is recorded as `refused`, not as a tighten that happened', async () => {
+    let price = 112;
+    const h = make({ action: 'tighten', price: () => price });
+    h.service.mt5Connection.modifyOrder = jest.fn().mockResolvedValue({ ok: false, status: 400, error: 'Invalid stops' });
+    await h.service.tick();
+    price = 111;
+    await h.service.tick();
+
+    expect(h.events).toHaveLength(1);
+    expect(h.events[0].action).toBe('refused');
+  });
+
+  it('an unconfigured action string cannot move a stop, even with a perfect setup', async () => {
+    // The column is validated on the write, but a row written before that guard existed must still
+    // be safe: the read fails CLOSED to `record`.
+    const { modifies, events } = await twoTicks('TIGHTEN');
+    expect(modifies).toHaveLength(0);
+    expect(events[0].action).toBe('recorded');
+  });
+});

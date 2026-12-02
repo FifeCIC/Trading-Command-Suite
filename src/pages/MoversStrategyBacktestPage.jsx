@@ -111,6 +111,7 @@ import ParityStep from '../features/movers-strategy/ParityStep.jsx';
 import { dayLabel, progressLabel } from '../features/movers-strategy/format.js';
 import { previewCells, hiddenCount, formatMove } from '../features/movers-strategy/day-list-preview.js';
 import { sumExitMix, exitSummary, readState } from '../features/movers-strategy/exit-mix.js';
+import { aggregateMix, mixLabel, plMixChips } from '../features/movers-strategy/pl-mix.js';
 import { formatAmount } from '../core/format-utils.js';
 // The margin annotation between two steps: what the step above does not yet show, from data we already have.
 import StepAuditNote from '../components/StepAuditNote.jsx';
@@ -525,25 +526,84 @@ export default function MoversStrategyBacktestPage() {
   const comparisonView = useMemo(() => buildComparisonView(okRuns, totals), [okRuns, totals]);
 
   /**
-   * ── WHAT THESE DAYS COULD NOT REPRODUCE LIVE (2026-11-23) ──────────────────────────────────────
+   * ── WHAT THESE DAYS COULD NOT REPRODUCE LIVE (2026-11-23, corrected 2026-12-02) ─────────────────
    * Each day's server response carries `exitDivergence` over the population its tiles describe. A
    * movers run is where the trail matters most — the strategy is tuned toward letting a move run — so
    * the reader needs to know how much of the result would not have happened in the account, where the
    * live guardian only RECORDS the trail decision (#936).
    *
+   * 🛑 IT USED TO REPORT HALF THE GAP AND SILENTLY DROP THE LARGER HALF (measured 2026-12-02). The
+   * block returned `null` unless `trailExits > 0`, so on 2026-11-11 — a day with ZERO trail exits and
+   * **154 of 186 trades ending at EOD for +18,684.35**, i.e. 102% of the headline P/L — it rendered
+   * nothing at all. The server reported it; the page discarded it because the gate asked one
+   * question. That is the "computed and thrown away" shape this page exists to avoid, and it hid the
+   * answer to the owner's own question about why the biggest mover made the least money.
+   *
    * ⚠️ REPORT ONLY. Nothing here re-decides an exit or hides a trade: the trail exits are real fills in
-   * the simulation and stay in every figure above. `null` when no day diverged — an absent note means
-   * "fully reproducible", and a zero-row block would imply a mechanism was checked and found fine.
+   * the simulation and stay in every figure above. `null` only when a day reported NO divergence AND
+   * no marks — an absent note means "fully reproducible", and a zero-row block would imply a mechanism
+   * was checked and found fine.
    */
   const liveGapView = useMemo(() => {
     const rows = okRuns.map((r) => r.exitDivergence).filter(Boolean);
+    if (!rows.length) return null;
     const trailExits = rows.reduce((a, d) => a + (d.trailExits ?? 0), 0);
+    const eodExits = rows.reduce((a, d) => a + (d.eodExits ?? 0), 0);
     const trades = rows.reduce((a, d) => a + (d.trades ?? 0), 0);
     const trailPnl = rows.reduce((a, d) => a + (d.trailPnl ?? 0), 0);
-    const withGap = rows.filter((d) => d.trailExits > 0).length;
-    if (!trailExits) return null;
-    return { trailExits, trades, trailPnl, withGap, days: rows.length };
+    const eodPnl = rows.reduce((a, d) => a + (d.eodPnl ?? 0), 0);
+    if (!trailExits && !eodExits) return null;
+    return {
+      trailExits,
+      eodExits,
+      trades,
+      trailPnl,
+      eodPnl,
+      withGap: rows.filter((d) => (d.trailExits ?? 0) + (d.eodExits ?? 0) > 0).length,
+      days: rows.length,
+    };
   }, [okRuns]);
+
+  /**
+   * How much of the P/L above actually happened. `exitDivergence.eodPnl` is the marked half, and it
+   * is summed over the same days the tiles describe — so the split always adds back to the tile.
+   *
+   * ⚠️ SUMMED FROM MONEY, NEVER AVERAGED FROM PER-DAY SHARES. A five-day average of percentages
+   * across days with different totals is the same defect as adding medians.
+   */
+  const plMixView = useMemo(() => {
+    const totals = okRuns.map((r) => ({
+      total: Number(r?.totals?.netPnl) || 0,
+      unrealised: Number(r?.exitDivergence?.eodPnl) || 0,
+    }));
+    return aggregateMix(totals);
+  }, [okRuns]);
+
+  /**
+   * One chip per quantity the server reports on `exitDivergence`, so a gap cannot be computed and
+   * then dropped for want of a branch.
+   *
+   * ⚠️ THE MARKED-TRADE COUNT IS NOT REPEATED HERE (2026-12-02). `plMixChips()` above already states
+   * it — "154 of 186 marked" — with a tone derived from the share. Rendering it a second time three
+   * inches lower produced two centred chips carrying the same number, which is the duplication this
+   * page has been de-duplicated for twice before. What belongs here is only what the P/L split cannot
+   * express: that some of those closes exist in a run and not in the account (#936).
+   */
+  const liveGapChips = useMemo(() => {
+    if (!liveGapView) return [];
+    const chips = [];
+    if (liveGapView.trailExits > 0) {
+      chips.push({
+        code: 'trail',
+        tone: 'warn',
+        label: 'Trail exits',
+        value: `${liveGapView.trailExits} of ${liveGapView.trades}`,
+        detail: `Those trades exited on a tightened stop. The live guardian only RECORDS the trail decision and moves nothing (#936), so these exits would not have happened in the account.`,
+        meaning: 'A result leaning on the trail is an upper bound until #936 is resolved.',
+      });
+    }
+    return chips;
+  }, [liveGapView]);
 
   /**
    * Config ids → the labels the trade-management table already uses. An id the page cannot label is
@@ -1356,11 +1416,34 @@ export default function MoversStrategyBacktestPage() {
               * the dataset's MEASURED span. It is not a page heuristic: `backtest-viability.ts` decides it
               * and `backtest-viability.spec.ts` canaries both directions, including that an unmeasurable
               * span is "cannot judge" rather than a claim.
+              *
+              * 🛑 IT IS ONE RUN'S VERDICT, SO IT MAY ONLY SPEAK FOR ONE (measured 2026-12-02). Over five
+              * days this printed *"All 18 trade(s) were still open … every figure above is a MARK"* beside
+              * an aggregate of **89** trades — a sentence about the LAST day, printed as a statement about
+              * the totals above it. The P/L chip already states the aggregate split, in the same position
+              * and with a tone derived from it, so the paragraph is shown only when it is the whole story.
               */}
-            {runViability?.verdict === 'mark-only' && (
+            {runViability?.verdict === 'mark-only' && okRuns.length === 1 && (
               <p className="mvp-note mvp-note--warn mvp-viability">
                 <strong>These totals are not a result.</strong> {runViability.why}
               </p>
+            )}
+            {/**
+              * ── HOW MUCH OF THIS P/L ACTUALLY HAPPENED (2026-12-02) ─────────────────────────────
+              * The owner asked why the lowest-profit day was the one with the biggest mover, and
+              * suspected a fault in the strategy. It is not a fault, and the reason is on this strip:
+              * on 2026-11-11 the realised population LOST 431.13 while 154 open positions carried
+              * +18,684.35 as a mark. The symbol with the big mover is the only one whose trades
+              * actually closed, which is why it showed the smallest total.
+              *
+              * ⚠️ IT SITS ABOVE THE TILES, like the `mark-only` warning and for the same reason: a
+              * qualifier below the number describes a figure the reader has already believed.
+              */}
+            {plMixChips(plMixView, { trades: totals.trades, markedCount: liveGapView?.eodExits, days: okRuns.length }).length > 0 && (
+              <QualifierStrip
+                label="How much of this P/L actually happened"
+                items={plMixChips(plMixView, { trades: totals.trades, markedCount: liveGapView?.eodExits, days: okRuns.length })}
+              />
             )}
             <div className="mvp-tallies">
               <StatCard
@@ -1406,6 +1489,20 @@ export default function MoversStrategyBacktestPage() {
                   ) : undefined
                 }
               />
+              {/**
+                * ⚠️ THE TILE ABOVE IS ONE NUMBER; THIS IS THE TWO IT IS MADE OF (2026-12-02).
+                * A Σ P/L is only a result to the extent that the trades behind it closed. On the
+                * measured 2026-11-11 day it was **102.4% unrealised** — the realised half lost money
+                * and a mark covered it — and every symbol comparison on the page inherited that.
+                */}
+              {plMixView.state !== 'none' && plMixView.state !== 'unknown' && (
+                <StatCard
+                  value={formatAmount(plMixView.realised)}
+                  label="Realised P/L"
+                  note="Only the trades that actually closed. The rest is a mark on positions still open when the data ended."
+                  sub={<span className="mvp-inline-stat">{mixLabel(plMixView.state)}</span>}
+                />
+              )}
             </div>
 
             {/* ⚠️ THE BEST-RECORD PANEL IS NOT RENDERED HERE (removed 2026-11-26). It was mounted in
@@ -1487,21 +1584,18 @@ export default function MoversStrategyBacktestPage() {
               </div>
             )}
 
-            {liveGapView && (
-              <p className="mvp-note mvp-note--warn">
-                <strong>
-                  {liveGapView.trailExits} of {liveGapView.trades} trade(s) exited on a tightened stop
-                </strong>{' '}
-                ({liveGapView.withGap === 1 ? '1 day' : `${liveGapView.withGap} of ${liveGapView.days} days`},
-                realised{' '}
-                {liveGapView.trailPnl.toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-                ). The live guardian only <em>records</em> the trail decision and moves nothing (#936), so
-                those exits would not have happened in the account: a result leaning on the trail is an
-                upper bound, not a forecast.
-              </p>
+            {/**
+              * ── WHAT LIVE COULD NOT REPRODUCE (2026-11-23, corrected 2026-12-02) ─────────────────
+              * This was a paragraph gated on `trailExits > 0`, so on the measured 2026-11-11 day —
+              * zero trail exits, 154 marked trades, 102% paper — it printed NOTHING. The gap it
+              * exists to declare was the largest it has ever been.
+              *
+              * Now one row of chips: every quantity the server reports on `exitDivergence` gets a
+              * chip, and the sentences move into the popover. The trail chip keeps its warning, and
+              * `#936` is still where the reader is sent.
+              */}
+            {liveGapChips.length > 0 && (
+              <QualifierStrip label="What live could not reproduce" items={liveGapChips} />
             )}
 
             {/**

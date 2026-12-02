@@ -97,6 +97,12 @@ export interface StrategyTreatment {
   simTslEnabled: boolean;
   simTslActivationPct: number | null;
   simTslDistancePct: number | null;
+  /**
+   * #936 completed (2026-12-02) — what a touched decision point DOES. `record` observes and moves
+   * nothing; `tighten` moves the broker stop. Part of the identity for the same reason the three
+   * rows above are: two bots that differ in this exit differently.
+   */
+  simTslAction: 'record' | 'tighten';
   /** Exhaustion observation — it closes positions (#1224). */
   exhaustionObserveEnabled: boolean;
   exhaustionDecelPct: number | null;
@@ -665,6 +671,18 @@ export function buildTreatment(bot: any): StrategyTreatment {
     simTslEnabled: Boolean(bot.simTslEnabled),
     simTslActivationPct: bot.simTslActivationPct ?? null,
     simTslDistancePct: bot.simTslDistancePct ?? null,
+    /**
+     * #936 completed (2026-12-02) — PART OF THE TREATMENT, so it joins the hash.
+     *
+     * Two bots identical except that one OBSERVES a decision point and the other MOVES a broker stop
+     * are not the same strategy: they exit differently, and hashing them the same would make the
+     * derivation report them as duplicates of each other. That is the same argument `takeProfitAmount`
+     * (identity v2) and `maxTradeRiskPct` already settled.
+     *
+     * ⚠️ `'record'` IS WRITTEN EXPLICITLY, not left `undefined`, so a row that predates the column
+     * hashes identically to one that declares it — the #1314 lesson applied before it can bite.
+     */
+    simTslAction: bot.simTslAction ?? 'record',
     exhaustionObserveEnabled: Boolean(bot.exhaustionObserveEnabled),
     exhaustionDecelPct: bot.exhaustionDecelPct ?? null,
     hotStockEnabled: Boolean(bot.hotStockEnabled),

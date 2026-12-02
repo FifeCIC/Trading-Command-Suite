@@ -28,6 +28,9 @@
  */
 import { BOT_RULES } from '../trading/bot-rules';
 import { maxHoldingMinutes } from '../../common/trading/backtest-viability';
+// The engine's own trail shape, so a request override cannot be a different structure from the one
+// `mergeBotConfig()` builds — the drift that made `simTslEnabled` misleading (#1294).
+import type { StopPlan } from './backtest.service';
 
 export type TradeConfigSource = 'bot' | 'request' | 'engine-default';
 
@@ -241,6 +244,20 @@ export interface TradeConfigRequest {
   accountSize?: number;
   commission?: number;
   /**
+   * ── AN EXPLICIT TRAIL OVERRIDE, AND THE TABLE MUST SAY SO (2026-12-02) ──────────────────────────
+   *
+   * `SelectionRunRequest.stopPlan` exists so the trail can be A/B'd without editing a bot. But every
+   * number in this table is read from the BOT, so a run that passed a plan would have printed *"NO
+   * trailing stop is applied: the switch is on, but the activation and distance percentages are
+   * empty"* — while the engine moved the stop on every favourable bar.
+   *
+   * That is `#1294` again, pointing the other way, and it is the worse direction: the reader is told
+   * a protection does not exist when it does, so a comparison between the two arms would be read as
+   * a comparison between the same thing twice.
+   */
+  stopPlan?: StopPlan;
+
+  /**
    * #1325 — which population the run measures. Only `'portfolio'` makes `cooldownMinutes` applicable,
    * and the row has to say so: the same bot read in both modes must not claim the same thing.
    */
@@ -358,6 +375,20 @@ export function buildTradeConfig(bot: TradeConfigBot | null, request: TradeConfi
   };
   const tslConfigured = tslPct(bot?.simTslActivationPct) !== null && tslPct(bot?.simTslDistancePct) !== null;
 
+  /**
+   * ── A PLAN PASSED ON THE REQUEST IS THE TRAIL THIS RUN USED (2026-12-02) ─────────────────────────
+   * `simTslPlan()` refuses a half-configured bot, so the row said "no trail" whenever the bot's two
+   * percentages were empty — which is TRUE of the bot and FALSE of a run that passed `stopPlan`. The
+   * request wins in `mergeBotConfig()`, so it must win here too, or this table describes a run that
+   * did not happen.
+   */
+  const reqPlan = request.stopPlan
+    && Number(request.stopPlan.lockAtPct) > 0
+    && Number(request.stopPlan.trailPct) > 0
+    ? { lockAtPct: Number(request.stopPlan.lockAtPct), trailPct: Number(request.stopPlan.trailPct) }
+    : null;
+  const trailLive = reqPlan !== null || tslConfigured;
+
   // One computation per value, so the `value` a reader sees and the sentence describing it cannot
   // disagree about the number they are both talking about.
   const sl = pick(request.slPct, botSl, ENGINE_DEFAULTS.slPct);
@@ -402,9 +433,8 @@ export function buildTradeConfig(bot: TradeConfigBot | null, request: TradeConfi
       // holds that contract, and it is right to: the control shows a switch, so its value must be one the
       // switch can display. The "nothing is applied" fact belongs in the SENTENCE, which is the column the
       // reader was asked to read for behaviour.
-      value: bot?.simTslEnabled ? 'on' : 'off',
-      source: 'bot',
-      /**
+      value: reqPlan ? 'on' : bot?.simTslEnabled ? 'on' : 'off',
+      source: reqPlan ? 'request' : 'bot',      /**
        * ── `applied` AGREES WITH THE SENTENCE NOW (corrected 2026-11-25) ─────────────────────────────
        * It was hardcoded `true` with a comment arguing "the engine really does move the stop to the
        * trail" — which is only true when the plan can be BUILT. For `simTslEnabled = 1` with both
@@ -416,22 +446,47 @@ export function buildTradeConfig(bot: TradeConfigBot | null, request: TradeConfi
        * A setting is APPLIED when the mechanism it switches actually runs. The switch is not the
        * mechanism — `simTslPlan()` cannot express a trail without both percentages.
        */
-      applied: tslConfigured,
-      effect: !bot?.simTslEnabled
-        ? 'The stop never moves: the entry stop is the only protection, so a pullback can return to it and close the trade at a loss.'
-        : tslConfigured
-          ? 'The stop is moved up behind the price as a trade runs, so a winner is protected instead of given back. Live, a trailing stop is only recorded, not applied.'
-          : 'NO trailing stop is applied: the switch is on, but the activation and distance percentages are empty, so there is nothing to apply and the stop never moves. The entry stop is the only protection.',
-      note: !bot?.simTslEnabled
-        ? 'NOT APPLIED — the trail is switched off on this bot. The LIVE guardian only records the sim-TSL decision point (#936) and moves nothing.'
-        : tslConfigured
-          ? 'The ENGINE moves the stop to the trail. The LIVE guardian only records the decision point (#936) — '
-            + 'so a run with a trailing stop shows protection the live bot does not yet have.'
-          : 'NOT APPLIED — `simTslEnabled` is on but `simTslActivationPct` / `simTslDistancePct` are NULL, so '
-            + '`simTslPlan()` returns null for a half-configured trail and the engine moves no stop. Fill both '
-            + 'to make the switch mean something.',
+      applied: trailLive,
+      effect: reqPlan
+        ? `This run passed its own trail: the stop locks in once the trade is ${pct(reqPlan.lockAtPct)} ahead and then follows ${pct(reqPlan.trailPct)} behind the best price. The bot's own switch and percentages were overridden for this run only.`
+        : !bot?.simTslEnabled
+          ? 'The stop never moves: the entry stop is the only protection, so a pullback can return to it and close the trade at a loss.'
+          : tslConfigured
+            ? 'The stop is moved up behind the price as a trade runs, so a winner is protected instead of given back. Live, a trailing stop is only recorded, not applied.'
+            : 'NO trailing stop is applied: the switch is on, but the activation and distance percentages are empty, so there is nothing to apply and the stop never moves. The entry stop is the only protection.',
+      note: reqPlan
+        ? 'SET BY THIS REQUEST, not the bot — `SelectionRunRequest.stopPlan` overrides the bot exactly as `mergeBotConfig()` does. The LIVE guardian only records the decision point (#936), so this trail exists in the run and not in the account.'
+        : !bot?.simTslEnabled
+          ? 'NOT APPLIED — the trail is switched off on this bot. The LIVE guardian only records the sim-TSL decision point (#936) and moves nothing.'
+          : tslConfigured
+            ? 'The ENGINE moves the stop to the trail. The LIVE guardian only records the decision point (#936) — '
+              + 'so a run with a trailing stop shows protection the live bot does not yet have.'
+            : 'NOT APPLIED — `simTslEnabled` is on but `simTslActivationPct` / `simTslDistancePct` are NULL, so '
+              + '`simTslPlan()` returns null for a half-configured trail and the engine moves no stop. Fill both '
+              + 'to make the switch mean something.',
       botValue: bot?.simTslEnabled ? 'on' : 'off',
       editable: { control: 'toggle' },
+    },
+    /**
+     * ── #936 COMPLETED, AND THE ENGINE STILL IGNORES THE ACTION (2026-12-02) ─────────────────────
+     * `simTslAction` decides what a touched decision point does in the ACCOUNT: `record` observes,
+     * `tighten` moves the broker stop. The ENGINE never had that choice — it always moved the stop —
+     * so this row is `applied: false` and says so.
+     *
+     * ⚠️ WHY IT MUST BE ON THE RESULT AT ALL. 79 of 79 stored bots are on `record`, which means their
+     * live protection is the declared stop alone — while a run of the same bot moves a trail and exits
+     * on it. A reader comparing the two would find the run better and conclude the bot was unlucky.
+     * The row is the only thing on this page that explains the gap.
+     */
+    {
+      id: 'simTslAction',
+      label: 'Sim-TSL action',
+      value: String((bot as any)?.simTslAction ?? 'record'),
+      source: 'bot',
+      applied: false,
+      effect: 'The ENGINE ignores this: whenever a trail plan can be built it MOVES the stop and exits at it, whatever the action says. Live, `record` observes the moment and leaves the broker stop in charge; `tighten` moves it.',
+      note: 'NOT APPLIED — the action is a LIVE choice (#936 completed 2026-12-02). A run of a `record` bot still shows a trailing stop, so its exits are an upper bound on what the account would have done.',
+      botValue: String((bot as any)?.simTslAction ?? 'record'),
     },
     /**
      * ── THE STOP THE LIVE ACCOUNT ACTUALLY MOVES, AND THE ENGINE DOES NOT HAVE (2026-11-23) ──────

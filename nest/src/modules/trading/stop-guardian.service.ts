@@ -25,6 +25,14 @@ export interface SimTslEventParams {
   profitPct?: number | null;
   distancePct?: number | null;
   activationPct?: number | null;
+  /**
+   * What the guardian actually did at this moment (#936, 2026-12-02). Absent means `recorded`.
+   *
+   * ⚠️ THE COLUMN IS `varchar(30)`, and a value longer than that is a silent truncation in MySQL
+   * (or a refusal, depending on the mode) — so these three are the whole vocabulary and adding a
+   * fourth is a schema decision, not a string.
+   */
+  action?: 'recorded' | 'tightened' | 'refused';
   detail?: Record<string, any> | null;
 }
 
@@ -82,9 +90,15 @@ export class StopAdjustmentRecorder {
    * moment is the same kind of fact one step earlier, so it belongs beside `stop_adjustment` rather
    * than in a second recorder that could drift from it.
    *
-   * ⚠️ `action` is hardcoded `'recorded'`. Nothing in this path sends an order or moves a stop —
-   * the mechanism OBSERVES. Acting on a decision point is a MATHS change and needs a copied
-   * configuration and a monitored comparison, which #929 currently blocks.
+   * ⚠️ `action` IS THE OUTCOME, NOT A CONSTANT (2026-12-02). It was hardcoded `'recorded'`, which
+   * made #936's own acceptance criterion — *"its firings must be recorded so a decision-moment close
+   * is distinguishable from the broker stop being hit"* — impossible to satisfy: a column with one
+   * possible value distinguishes nothing. It now carries what actually happened:
+   *
+   *   `recorded`  the moment was observed and nothing moved (`simTslAction = 'record'`, the default)
+   *   `tightened` the broker stop was moved to the trigger
+   *   `refused`   a tighten was attempted and the bridge said no — the reason is in `detail.why` and
+   *               the guardian's own `lastBridgeRefusal`
    *
    * Fire-and-forget, matching `recordAdjustment()` — a logging failure must never block the tick.
    */
@@ -104,11 +118,11 @@ export class StopAdjustmentRecorder {
         profitPct: params.profitPct ?? null,
         distancePct: params.distancePct ?? null,
         activationPct: params.activationPct ?? null,
-        action: 'recorded',
+        action: params.action ?? 'recorded',
         detail: params.detail ?? undefined,
       },
     }).then(
-      () => this.logger.log(`Sim-TSL ${params.event} recorded for ticket #${params.tradeTicket} (${params.symbol})`),
+      () => this.logger.log(`Sim-TSL ${params.event} (${params.action ?? 'recorded'}) for ticket #${params.tradeTicket} (${params.symbol})`),
     ).catch(err => this.logger.warn(`Failed to record sim-TSL event: ${err.message}`));
   }
 

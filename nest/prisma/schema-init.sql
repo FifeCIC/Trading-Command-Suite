@@ -1285,6 +1285,7 @@ CREATE TABLE `trading_strategy` (
     `simTslEnabled` BOOLEAN NOT NULL DEFAULT false,
     `simTslActivationPct` DOUBLE NULL,
     `simTslDistancePct` DOUBLE NULL,
+    `simTslAction` VARCHAR(16) NOT NULL DEFAULT 'record',
     `takeProfitAmount` DOUBLE NULL,
     `exhaustionObserveEnabled` BOOLEAN NOT NULL DEFAULT false,
     `exhaustionDecelPct` DOUBLE NULL,

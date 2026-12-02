@@ -216,8 +216,32 @@ describe('seedDefaults — CONVERGENCE (#833)', () => {
     );
   });
 
-  it('writes NOTHING for a bot whose seed declares no observer — absence is "no opinion"', async () => {
+  it('▶ CANARY — a seed run NEVER touches `simTslAction`, because that value decides whether a real stop moves', async () => {
+    /**
+     * ── THE GUARD ROW 326 PROMISES (2026-12-02, #936 completed) ─────────────────────────────────
+     * `simTslAction` is written on CREATE only. Every neighbouring `simTsl*` field converges, and it
+     * would be the obvious, consistent thing to add this one beside them — which is exactly why the
+     * omission needs a test rather than a comment.
+     *
+     * The operator's choice must survive a reinstall: `tighten` is a decision about a real broker
+     * stop, and #833 already measured what a convergent stale seed does (five bots reverted, four
+     * time-stops nulled) on settings whose worst case was smaller than this one.
+     */
+    const withAction = { ...SEEDED, simTsl: { enabled: true, activationPct: 1, distancePct: 0.5, action: 'tighten' as const } };
     const { svc, calls } = harness({
+      // Stored row carries the operator's choice; the seed must not overrule it either way.
+      existing: { ...MATCHING_ROW, simTslEnabled: true, simTslActivationPct: 1, simTslDistancePct: 0.5, simTslAction: 'record' },
+      subscription: { id: 'sub-1', role: 'long' },
+    });
+
+    const r = await svc.seedDefaults([withAction as any]);
+
+    const wrote = calls.update.flatMap((c: any) => Object.keys(c.data));
+    expect(wrote).not.toContain('simTslAction');
+    expect(r.changes.flatMap((c: any) => c.fields)).not.toContain('simTslAction');
+  });
+
+  it('writes NOTHING for a bot whose seed declares no observer — absence is "no opinion"', async () => {    const { svc, calls } = harness({
       existing: { ...MATCHING_ROW, simTslEnabled: true, simTslActivationPct: 9, simTslDistancePct: 9 },
       subscription: { id: 'sub-1', role: 'long' },
     });

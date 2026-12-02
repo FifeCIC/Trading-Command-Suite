@@ -36,11 +36,57 @@ import Explanation from '../Explanation.jsx';
 import WhyPopover from '../WhyPopover.jsx';
 import MoversDepthChart from './MoversDepthChart.jsx';
 import { formatPct, formatPrice, formatAmount } from '../../core/format-utils';
+import { stopPath } from '../../features/movers-strategy/stop-path.js';
 
 
 
 /** `2026-11-11T15:35:00.000Z` → `15:35` (UTC — the whole page runs on the UTC cutoff). */
 const clock = (iso) => (typeof iso === 'string' && iso.length >= 16 ? iso.slice(11, 16) : '—');
+
+/**
+ * ── THE POSITION'S OWN THREE NUMBERS (2026-12-02) ────────────────────────────────────────────────
+ * `% Chg` is the change DURING the position (exit vs entry); `Peak`/`Worst` are the engine's recorded
+ * excursions. All three are `null`-tolerant: an unrecorded excursion prints `—`, never `0`, because a
+ * zero would claim the position never moved in that direction.
+ *
+ * ⚠️ NAMED `positionChange` and not `fmtPct` — `formatPct` already exists in `core/format-utils.js` and
+ * the formatter gate fails a second concept under a near-identical name. This one is NOT the same
+ * function: it derives the change from two PRICES rather than formatting a percentage it was given.
+ */
+const positionChange = (t) => {
+  const entry = Number(t?.entryPrice);
+  const exit = Number(t?.exitPrice);
+  if (!Number.isFinite(entry) || !Number.isFinite(exit) || entry <= 0) return '—';
+  const pct = ((exit / entry) - 1) * 100;
+  return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+};
+
+const chgClass = (t) => {
+  const pct = Number(t?.pnlPct);
+  if (!Number.isFinite(pct)) return '';
+  return pct > 0 ? 'mvp-pos' : pct < 0 ? 'mvp-neg' : '';
+};
+
+/** A recorded favourable excursion, or `—` when the run predates the columns. Never `0` for "not recorded". */
+const excursionText = (v) => (typeof v === 'number' && Number.isFinite(v) ? `+${v.toFixed(1)}%` : '—');
+
+/**
+ * ⚠️ THE ADVERSIVE MOVE IS STORED AS A POSITIVE MAGNITUDE. `position-bar.ts` accumulates it with
+ * `Math.max(state.worstPct, adversePct)` from 0, so a trade that went 21% against you stores `21`, not
+ * `-21`. Printing that verbatim beside a green `Peak +134%` read as a GAIN — measured on screen on
+ * 2026-12-02, first row showing "Worst +4.0%" in red. The sign is applied HERE, once, at the display
+ * edge: the stored number keeps the engine's convention and the reader sees a direction.
+ */
+const adverseText = (v) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  /**
+   * ⚠️ NO `-0.0%`. A trade that never went against you stores exactly 0, and a template that always
+   * prefixes a minus renders it as `-0.0%` — which reads as a tiny loss on a position that was never
+   * down, the same "plausible number, wrong meaning" shape as the sign bug above.
+   */
+  if (v === 0) return '0.0%';
+  return `-${v.toFixed(1)}%`;
+};
 
 const STATE_LABEL = {
   'entry+exit': 'ENTRY + EXIT',
@@ -276,6 +322,42 @@ export function ExecutionsTable({ trades, symbol }) {
               <th scope="col" className="mvp-num">Price</th>
               <th scope="col">Out</th>
               <th scope="col" className="mvp-num">Price</th>
+              <th scope="col" className="mvp-num">
+                % Chg
+                <WhyPopover title="What % Chg measures">
+                  The change <strong>during this position&rsquo;s life</strong> — exit price against entry
+                  price. It is not the symbol&rsquo;s move for the session, which is a different number on
+                  a different basis. A long entered after a 900% run can show a small % Chg.
+                </WhyPopover>
+              </th>
+              <th scope="col" className="mvp-num">
+                Peak
+                <WhyPopover title="Peak during the position">
+                  The furthest the position ever went in your favour while it was open, as a percentage of
+                  its entry price — recorded by the engine, not inferred. Beside{' '}
+                  <strong>% Chg</strong> it separates an entry that never worked from a good entry given
+                  back by the exit.
+                </WhyPopover>
+              </th>
+              <th scope="col" className="mvp-num">
+                Worst
+                <WhyPopover title="Worst during the position">
+                  The furthest it went against you while open, as a percentage of the entry price. This is
+                  the number a nearer stop would have been judged against.
+                </WhyPopover>
+              </th>
+              <th scope="col">
+                Managed
+                <WhyPopover title="What “Managed” counts">
+                  Every time a tightening rule moved this position&rsquo;s stop — a lock to breakeven, a
+                  trail behind the best price, or a step tightening. The rules that did it are named.
+                  <br />
+                  <br />
+                  <strong>none</strong> means the stop never moved: the position ran on its original
+                  bracket from entry to exit. On a bot that declares a trail, that is a finding, not
+                  silence.
+                </WhyPopover>
+              </th>
               <th scope="col">Side</th>
               <th scope="col" className="mvp-num">Bars</th>
               <th scope="col">Exit</th>
@@ -297,6 +379,41 @@ export function ExecutionsTable({ trades, symbol }) {
                     <td className="mvp-num">{formatPrice(t.entryPrice)}</td>
                     <td className="mvp-nowrap">{clock(t.exitDate)}</td>
                     <td className="mvp-num">{formatPrice(t.exitPrice)}</td>
+                    {/**
+                      * ⚠️ THREE NUMBERS THAT WERE ALREADY BEING RECORDED AND NEVER SHOWN (2026-12-02).
+                      * `% Chg` is the position's own result; `Peak` is `maxFavourablePct` and `Worst` is
+                      * `maxAdversePct`, both written by the engine since 2026-10-29 and dropped by the
+                      * selection wrapper. Without them a 29-trade day that gave back a mean 37pp between
+                      * peak and exit looked identical to a day that never had a winner.
+                      */}
+                    <td className={`mvp-num ${chgClass(t)}`}>{positionChange(t)}</td>
+                    <td className="mvp-num mvp-pos">{excursionText(t.maxFavourablePct)}</td>
+                    <td className="mvp-num mvp-neg">{adverseText(t.maxAdversePct)}</td>
+                    {/**
+                      * ⚠️ THE STOP'S PATH, PER TRADE. This is the answer to "what was adjusted on this
+                      * position and why did it close?" — a question no final level can answer. `none` is
+                      * printed deliberately: on a bot that declares a trail, a stop that never moved is a
+                      * FINDING, and an empty cell would hide it.
+                      */}
+                    <td className="mvp-nowrap">
+                      {(() => {
+                        const path = stopPath(t);
+                        if (path.count === 0) return <span className="mvp-muted">none</span>;
+                        return (
+                          <WhyPopover title={`${t.symbol || symbol || 'Trade'} — ${path.count} stop adjustment(s)`}>
+                            <span className="mvp-stop-path">
+                              {path.moves.map((m, k) => (
+                                <span key={`${m.clock}-${k}`} className="mvp-stop-path__row">
+                                  <span className="mvp-stop-path__clock">{m.clock}</span>
+                                  {formatPrice(m.from)} → <strong>{formatPrice(m.to)}</strong>
+                                  <span className="mvp-muted"> · {m.reasonLabel} at +{m.gainPct.toFixed(1)}%</span>
+                                </span>
+                              ))}
+                            </span>
+                          </WhyPopover>
+                        );
+                      })()}
+                    </td>
                     <td className="mvp-nowrap mvp-muted">
                       {t.direction}
                       {!t.kept && (
@@ -401,7 +518,14 @@ export function DecisionsTable({ bars, cutoffUtc }) {
           <tr>
             <th scope="col">Time</th>
             <th scope="col" className="mvp-num">Score</th>
-            <th scope="col" className="mvp-num">Dir %</th>
+            <th scope="col" className="mvp-num">
+              Signal %
+              <WhyPopover title="What Signal % measures">
+                The <strong>directional signal</strong> on the percent scale — a scoring unit, not a price.
+                It is neither the symbol&rsquo;s session change (that is <strong>Chg %</strong> in the bars
+                table) nor the change during a position (that is <strong>% Chg</strong> in executions).
+              </WhyPopover>
+            </th>
             <th scope="col" className="mvp-num">Opp %</th>
             <th scope="col" className="mvp-num">Risk ×</th>
             <th scope="col">Signal</th>
@@ -532,7 +656,19 @@ export default function MoversDepthPanel({ symbol, day, detail }) {
               <tr>
                 <th scope="col">Time</th>
                 <th scope="col" className="mvp-num">Price</th>
-                <th scope="col" className="mvp-num">Chg %</th>
+                <th scope="col" className="mvp-num">
+                  Chg %
+                  <WhyPopover title="What Chg % measures — and what it is not">
+                    The <strong>symbol&rsquo;s</strong> change for the session at this bar: its close
+                    against the <em>previous session&rsquo;s</em> close. It is the same basis the ranking
+                    sorts on.
+                    <br />
+                    <br />
+                    It is <strong>not</strong> the change during a position. A trade opened at +900% has
+                    its own, much smaller, <strong>% Chg</strong> — shown in the executions table, beside
+                    its <strong>Peak</strong> and <strong>Worst</strong> excursions.
+                  </WhyPopover>
+                </th>
                 <th scope="col" className="mvp-num">Score</th>
                 <th scope="col" className="mvp-num">Opportunity</th>
                 <th scope="col" className="mvp-num">Risk</th>

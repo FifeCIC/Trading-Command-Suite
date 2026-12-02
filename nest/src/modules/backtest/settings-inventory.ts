@@ -117,6 +117,18 @@ export const BOT_FIELDS: ReadonlyArray<{ key: string; label: string; applied: Ap
   { key: 'simTslActivationPct', label: 'Trailing activation %', applied: 'honoured', why: 'Maps to StopPlan.lockAtPct: once the trade is this far in front, the stop moves to breakeven. An explicit stopPlan on the request overrides it.' },
   { key: 'simTslDistancePct', label: 'Trailing distance %', applied: 'honoured', why: 'Maps to StopPlan.trailPct: keeps the stop this far behind the best price reached. If this is blank the whole plan is refused rather than defaulted — see sim-tsl.ts.' },
   /**
+   * ── #936 COMPLETED, AND THE BACKTEST STILL IGNORES THE ACTION (2026-12-02) ──────────────────────
+   * `simTslAction` chooses what a touched decision point does LIVE: `record` observes and moves
+   * nothing, `tighten` moves the broker stop. A BACKTEST has never had that choice — it always moved
+   * the stop — so listing this as `honoured` would be a lie in the direction that matters: a bot set
+   * to `record` (the default, and 79 of 79 stored bots) still gets a trailing stop in a run, and the
+   * run would then be read as though the live bot had one.
+   *
+   * `ignored` here does NOT mean "harmless". It means the column has no effect on the engine, so a
+   * `record` bot's backtest is still an upper bound on the live bot's protection.
+   */
+  { key: 'simTslAction', label: 'Sim-TSL action', applied: 'ignored', why: 'Live-only. The engine always MOVES the stop when a plan can be built, whatever the action says — so a bot set to `record` still shows a trail in a run, and that run is an upper bound on the live bot (#936 completed 2026-12-02; the action made the LIVE half act, it did not make the ENGINE respect it).' },
+  /**
    * ⚠️ `sessionTags` WAS LISTED HERE UNTIL 2026-11-20 AND IS NOT A COLUMN.
    *
    * Verified against the schema: `trading_strategy` has no such field. The entry said *"Zero references.

@@ -99,6 +99,37 @@ export interface BarDecision {
   /** The state AFTER this bar — stop tightened, excursions updated. Ignored once `exit` is set. */
   state: PositionState;
   exit: PositionExit | null;
+  /**
+   * ── THE STOP MOVED ON THIS BAR (2026-12-02) ─────────────────────────────────────────────────────
+   * Present only when a tightening rule pulled the stop in. It is what turns "the trade ended at a
+   * tighter stop" into "at 16:25 the trail lifted the stop from 1.98 to 2.31, and that is what ended it".
+   *
+   * ⚠️ ADDITIVE AND OPTIONAL ON PURPOSE. The LIVE guardian (`stop-guardian`, via `guardian-stop.ts`)
+   * calls this same function and must not be handed a growing trace it never asked for — it reads
+   * `state` and `exit` and ignores this. No existing caller's behaviour changes; the backtester opts in.
+   *
+   * ⚠️ `null` MEANS "THE STOP DID NOT MOVE", not "not recorded". A bar where nothing tightened is a
+   * real answer, and a reader needs to see a flat run of bars as flat rather than as missing data.
+   */
+  stopMove?: StopMove | null;
+}
+
+/** One tightening of the stop, with the rule that did it. */
+export interface StopMove {
+  /** The bar whose close (or high/low) caused it. */
+  timeMs: number;
+  /** The level in force before this bar. */
+  from: number;
+  /** The level in force from the next bar. */
+  to: number;
+  /**
+   * Which rule moved it — `lock` (to breakeven), `trail` (a fixed distance behind the best price) or
+   * `step` (a periodic tightening). More than one can apply on one bar; the LAST one to raise the level
+   * is reported, because that is the move that survived.
+   */
+  reason: 'lock' | 'trail' | 'step';
+  /** Favourable excursion at the moment it moved, as % of entry — the number that explains the move. */
+  gainPct: number;
 }
 
 /**
@@ -231,16 +262,31 @@ export function managePositionBar(
   let candidate = next.stop;
   const gainPct = favourablePct(state.side, state.entryPrice, bestPrice);
 
+  /**
+   * ⚠️ WHICH RULE MOVED THE STOP, TRACKED AS IT HAPPENS (2026-12-02). The three rules below each RAISE
+   * `candidate` and only the final value survives, so reading the winner afterwards cannot tell you
+   * which one produced it. `movedBy` records the rule responsible for the level actually kept.
+   */
+  let movedBy: StopMove['reason'] | null = null;
+
   // 1. Lock at breakeven once the trade is far enough in front.
   if (rules.lockAtPct != null && gainPct >= rules.lockAtPct) {
-    candidate = isLong ? Math.max(candidate, state.entryPrice) : Math.min(candidate, state.entryPrice);
+    const locked = isLong ? Math.max(candidate, state.entryPrice) : Math.min(candidate, state.entryPrice);
+    if (locked !== candidate) {
+      candidate = locked;
+      movedBy = 'lock';
+    }
   }
   // 2. Trail a fixed distance behind the best price.
   if (rules.trailPct != null && gainPct > 0) {
     // ⚠️ THE FORMULA IS THE GUARDIAN'S (#1242). `trailTriggerPrice()` is the same expression
     // `observeSimulatedTsl()` uses on the live path, so the two cannot drift.
     const trailStop = trailTriggerPrice(state.side, bestPrice, rules.trailPct);
-    candidate = isLong ? Math.max(candidate, trailStop) : Math.min(candidate, trailStop);
+    const trailed = isLong ? Math.max(candidate, trailStop) : Math.min(candidate, trailStop);
+    if (trailed !== candidate) {
+      candidate = trailed;
+      movedBy = 'trail';
+    }
   }
   // 3. Step-tighten: every `stepPct` of favourable move, pull the stop in by `tightenPct`.
   if (rules.stepPct != null && rules.tightenPct != null && gainPct > 0) {
@@ -249,11 +295,24 @@ export function managePositionBar(
       const stepped = isLong
         ? state.initialStop + state.entryPrice * (steps * rules.tightenPct) / 100
         : state.initialStop - state.entryPrice * (steps * rules.tightenPct) / 100;
-      candidate = isLong ? Math.max(candidate, stepped) : Math.min(candidate, stepped);
+      const stepTightened = isLong ? Math.max(candidate, stepped) : Math.min(candidate, stepped);
+      if (stepTightened !== candidate) {
+        candidate = stepTightened;
+        movedBy = 'step';
+      }
     }
   }
 
   // NEVER loosen: a stop that moves backwards is not a stop.
   next.stop = isLong ? Math.max(next.stop, candidate) : Math.min(next.stop, candidate);
-  return { state: next, exit: null };
+
+  /**
+   * The move is reported only when the level actually changed AND a rule is responsible. A bar that
+   * merely carried the same stop forward reports `null` — flat bars must read as flat.
+   */
+  const stopMove: StopMove | null = next.stop !== state.stop && movedBy
+    ? { timeMs: bar.timeMs, from: state.stop, to: next.stop, reason: movedBy, gainPct }
+    : null;
+
+  return { state: next, exit: null, stopMove };
 }

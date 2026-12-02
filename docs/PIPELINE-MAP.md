@@ -81,7 +81,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 > pattern-matching, so a formula in a comment or a string is not a site and a call site is a
 > resolved symbol rather than a name that matches.
 
-**631** source files · **3477** declarations · **411** ratio sites · **1825** nodes · **199** unreferenced
+**631** source files · **3481** declarations · **411** ratio sites · **1829** nodes · **201** unreferenced
 
 | tier | what it means | groups |
 |---|---|---|
@@ -99,11 +99,11 @@ fabricated 1,172 bars (#1068) is only findable through the second.
   - `((lastPrice-firstPrice)/firstPrice)*100`
 - `nest/src/modules/backtest/backtest.controller.ts:1158` — `benchmark()` → `dd`
   - `((bar.close-peak)/peak)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4352` — `runDirectiveCoverage()` → `ret5d`
+- `nest/src/modules/backtest/backtest.service.ts:4387` — `runDirectiveCoverage()` → `ret5d`
   - `((bar5d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4360` — `runDirectiveCoverage()` → `ret10d`
+- `nest/src/modules/backtest/backtest.service.ts:4395` — `runDirectiveCoverage()` → `ret10d`
   - `((bar10d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:5530` — `entryPnlPct()` → `raw`
+- `nest/src/modules/backtest/backtest.service.ts:5565` — `entryPnlPct()` → `raw`
   - `((future-current)/current)*100`
 - `nest/src/modules/directives/implementations/chandelier-exit.directive.ts:46` — `calculate()` → `distance`
   - `((longExit-lastClose)/lastClose)*100`
@@ -124,14 +124,14 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 - `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
   - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
   - guarded by: `result.maxPossible>0`
-- `nest/src/modules/automation/stop-guardian.service.ts:2197` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
   - `(recent/entry)*100`
-- `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
@@ -165,10 +165,10 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 - `nest/src/common/cache/cache.service.ts:119` — `getStats()`
   - `total>0?Math.round((this.totalHits/total)*100):0`
   - guarded by: `total>0`
-- `nest/src/modules/backtest/backtest.service.ts:4380` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4415` — `runDirectiveCoverage()`
   - `total5d>0?Math.round((wins5d/total5d)*100):0`
   - guarded by: `total5d>0`
-- `nest/src/modules/backtest/backtest.service.ts:4382` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4417` — `runDirectiveCoverage()`
   - `total10d>0?Math.round((wins10d/total10d)*100):0`
   - guarded by: `total10d>0`
 - `nest/src/modules/performance/performance.service.ts:167` — `(anonymous)()`
@@ -212,7 +212,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 
 ### 7 sites — `((V1-V2)/V1)*100`
 
-- `nest/src/modules/automation/stop-guardian.service.ts:2174` — `observeExhaustion()` → `decelPct`
+- `nest/src/modules/automation/stop-guardian.service.ts:2291` — `observeExhaustion()` → `decelPct`
   - `((prior-recent)/prior)*100`
 - `nest/src/modules/directives/implementations/chandelier-exit.directive.ts:37` — `calculate()` → `distance`
   - `((lastClose-shortExit)/lastClose)*100`
@@ -273,10 +273,10 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 
 ### 5 sites — `Math.round((V1/V2)*100)/100`
 
-- `nest/src/modules/backtest/backtest.service.ts:4381` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4416` — `runDirectiveCoverage()`
   - `total5d>0?Math.round((sumReturn5d/total5d)*100)/100:0`
   - guarded by: `total5d>0`
-- `nest/src/modules/backtest/backtest.service.ts:4383` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4418` — `runDirectiveCoverage()`
   - `total10d>0?Math.round((sumReturn10d/total10d)*100)/100:0`
   - guarded by: `total10d>0`
 - `nest/src/modules/performance/performance.service.ts:244` — `computeStrategyStats()`
@@ -293,7 +293,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 - `nest/src/common/trading/exit-guardian/simulated-tsl.ts:80` — `simulatedTslState()` → `profitPct`
   - `((isBuy?input.currentPrice-input.entryPrice:input.entryPrice-input.currentPrice)/input.entryPrice)*100`
   - conditions: `isBuy`
-- `nest/src/modules/automation/stop-guardian.service.ts:2183` — `observeExhaustion()` → `profitPct`
+- `nest/src/modules/automation/stop-guardian.service.ts:2300` — `observeExhaustion()` → `profitPct`
   - `((isBuy?pos.priceCurrent-entry:entry-pos.priceCurrent)/entry)*100`
   - conditions: `isBuy`
 - `nest/src/modules/scoring/exit-consensus.service.ts:407` — `assessOne()` → `profitPct`
@@ -361,7 +361,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 
 ### 2 sites — `(C?((V1-V2)/V1)*100:((V3-V1)/V1)*100)`
 
-- `nest/src/common/trading/exit-guardian/position-bar.ts:174` — `managePositionBar()` → `adversePct`
+- `nest/src/common/trading/exit-guardian/position-bar.ts:205` — `managePositionBar()` → `adversePct`
   - `isLong?((state.entryPrice-bar.low)/state.entryPrice)*100:((bar.high-state.entryPrice)/state.entryPrice)*100`
   - conditions: `isLong`
 - `nest/src/modules/trading/exit-quality-bars.ts:97` — `refreshBarMax()` → `pct`
@@ -370,7 +370,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 
 ### 2 sites — `(C?((V1-V2)/V2)*100:((V2-V3)/V2)*100)`
 
-- `nest/src/common/trading/exit-guardian/position-bar.ts:177` — `managePositionBar()` → `inFavourPct`
+- `nest/src/common/trading/exit-guardian/position-bar.ts:208` — `managePositionBar()` → `inFavourPct`
   - `isLong?((bar.high-state.entryPrice)/state.entryPrice)*100:((state.entryPrice-bar.low)/state.entryPrice)*100`
   - conditions: `isLong`
 - `nest/src/common/trading/exit-guardian/stop-fill-gap.ts:97` — `summariseFillGap()` → `over`
@@ -425,11 +425,11 @@ Identical after normalisation: variable names differ, the computation does not.
   - `((lastPrice-firstPrice)/firstPrice)*100`
 - `nest/src/modules/backtest/backtest.controller.ts:1158` — `benchmark()` → `dd`
   - `((bar.close-peak)/peak)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4352` — `runDirectiveCoverage()` → `ret5d`
+- `nest/src/modules/backtest/backtest.service.ts:4387` — `runDirectiveCoverage()` → `ret5d`
   - `((bar5d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4360` — `runDirectiveCoverage()` → `ret10d`
+- `nest/src/modules/backtest/backtest.service.ts:4395` — `runDirectiveCoverage()` → `ret10d`
   - `((bar10d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:5530` — `entryPnlPct()` → `raw`
+- `nest/src/modules/backtest/backtest.service.ts:5565` — `entryPnlPct()` → `raw`
   - `((future-current)/current)*100`
 - `nest/src/modules/directives/implementations/chandelier-exit.directive.ts:46` — `calculate()` → `distance`
   - `((longExit-lastClose)/lastClose)*100`
@@ -450,14 +450,14 @@ Identical after normalisation: variable names differ, the computation does not.
 - `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
   - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
   - guarded by: `result.maxPossible>0`
-- `nest/src/modules/automation/stop-guardian.service.ts:2197` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
   - `(recent/entry)*100`
-- `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
@@ -491,10 +491,10 @@ Identical after normalisation: variable names differ, the computation does not.
 - `nest/src/common/cache/cache.service.ts:119` — `getStats()`
   - `total>0?Math.round((this.totalHits/total)*100):0`
   - guarded by: `total>0`
-- `nest/src/modules/backtest/backtest.service.ts:4380` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4415` — `runDirectiveCoverage()`
   - `total5d>0?Math.round((wins5d/total5d)*100):0`
   - guarded by: `total5d>0`
-- `nest/src/modules/backtest/backtest.service.ts:4382` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4417` — `runDirectiveCoverage()`
   - `total10d>0?Math.round((wins10d/total10d)*100):0`
   - guarded by: `total10d>0`
 - `nest/src/modules/performance/performance.service.ts:167` — `(anonymous)()`
@@ -618,7 +618,7 @@ Identical after normalisation: variable names differ, the computation does not.
 
 ### 7 sites — `((V1-V2)/V1)*100`
 
-- `nest/src/modules/automation/stop-guardian.service.ts:2174` — `observeExhaustion()` → `decelPct`
+- `nest/src/modules/automation/stop-guardian.service.ts:2291` — `observeExhaustion()` → `decelPct`
   - `((prior-recent)/prior)*100`
 - `nest/src/modules/directives/implementations/chandelier-exit.directive.ts:37` — `calculate()` → `distance`
   - `((lastClose-shortExit)/lastClose)*100`
@@ -644,17 +644,17 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
 
 ### 41 sites — `((VN-VN)/VN)*N`
 
-- `nest/src/modules/automation/stop-guardian.service.ts:2174` — `observeExhaustion()` → `decelPct`
+- `nest/src/modules/automation/stop-guardian.service.ts:2291` — `observeExhaustion()` → `decelPct`
   - `((prior-recent)/prior)*100`
 - `nest/src/modules/backtest/backtest.controller.ts:1150` — `benchmark()` → `bhReturnPct`
   - `((lastPrice-firstPrice)/firstPrice)*100`
 - `nest/src/modules/backtest/backtest.controller.ts:1158` — `benchmark()` → `dd`
   - `((bar.close-peak)/peak)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4352` — `runDirectiveCoverage()` → `ret5d`
+- `nest/src/modules/backtest/backtest.service.ts:4387` — `runDirectiveCoverage()` → `ret5d`
   - `((bar5d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:4360` — `runDirectiveCoverage()` → `ret10d`
+- `nest/src/modules/backtest/backtest.service.ts:4395` — `runDirectiveCoverage()` → `ret10d`
   - `((bar10d.close-currentBar.close)/currentBar.close)*100`
-- `nest/src/modules/backtest/backtest.service.ts:5530` — `entryPnlPct()` → `raw`
+- `nest/src/modules/backtest/backtest.service.ts:5565` — `entryPnlPct()` → `raw`
   - `((future-current)/current)*100`
 - `nest/src/modules/directives/implementations/chandelier-exit.directive.ts:37` — `calculate()` → `distance`
   - `((lastClose-shortExit)/lastClose)*100`
@@ -694,14 +694,14 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
 - `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
   - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
   - guarded by: `result.maxPossible>0`
-- `nest/src/modules/automation/stop-guardian.service.ts:2197` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
   - `(recent/entry)*100`
-- `nest/src/modules/automation/stop-guardian.service.ts:2198` — `observeExhaustion()`
+- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
   - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:961` — `runSelection()`
+- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1054` — `runSelection()` → `winRate`
+- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
@@ -713,10 +713,10 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
 - `nest/src/common/cache/cache.service.ts:119` — `getStats()`
   - `total>0?Math.round((this.totalHits/total)*100):0`
   - guarded by: `total>0`
-- `nest/src/modules/backtest/backtest.service.ts:4380` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4415` — `runDirectiveCoverage()`
   - `total5d>0?Math.round((wins5d/total5d)*100):0`
   - guarded by: `total5d>0`
-- `nest/src/modules/backtest/backtest.service.ts:4382` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4417` — `runDirectiveCoverage()`
   - `total10d>0?Math.round((wins10d/total10d)*100):0`
   - guarded by: `total10d>0`
 - `nest/src/modules/performance/performance.service.ts:167` — `(anonymous)()`
@@ -803,10 +803,10 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
 - `nest/src/modules/ai/portfolio-lab.service.ts:154` — `analyze()`
   - `totalCost>0?Math.round((totalPnl/totalCost)*1000)/10:0`
   - guarded by: `totalCost>0`
-- `nest/src/modules/backtest/backtest.service.ts:4381` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4416` — `runDirectiveCoverage()`
   - `total5d>0?Math.round((sumReturn5d/total5d)*100)/100:0`
   - guarded by: `total5d>0`
-- `nest/src/modules/backtest/backtest.service.ts:4383` — `runDirectiveCoverage()`
+- `nest/src/modules/backtest/backtest.service.ts:4418` — `runDirectiveCoverage()`
   - `total10d>0?Math.round((sumReturn10d/total10d)*100)/100:0`
   - guarded by: `total10d>0`
 - `nest/src/modules/performance/performance.service.ts:244` — `computeStrategyStats()`
@@ -879,7 +879,7 @@ A difference and its mirror in one expression. **This is the tier that finds a c
 - `nest/src/common/trading/peak.ts:96` — `profitPctFor()` → `raw`
   - `isShort?(entry-px)/entry:(px-entry)/entry`
   - conditions: `isShort`
-- `nest/src/modules/automation/stop-guardian.service.ts:2183` — `observeExhaustion()` → `profitPct`
+- `nest/src/modules/automation/stop-guardian.service.ts:2300` — `observeExhaustion()` → `profitPct`
   - `((isBuy?pos.priceCurrent-entry:entry-pos.priceCurrent)/entry)*100`
   - conditions: `isBuy`
 - `nest/src/modules/scoring/exit-consensus.service.ts:407` — `assessOne()` → `profitPct`
@@ -911,7 +911,8 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/common/cache/cache.service.ts:39 get`
 - `nest/src/common/cache/cache.service.ts:58 set`
 - `nest/src/common/cache/cache.service.ts:69 del`
-- `nest/src/common/trading/exit-guardian/position-bar.ts:118 sign`
+- `nest/src/common/trading/exit-guardian/position-bar.ts:149 sign`
+- `nest/src/common/trading/exit-guardian/simulated-tsl.ts:194 none`
 - `nest/src/common/trading/exit-guardian/simulated-tsl.ts:60 usable`
 - `nest/src/common/trading/exit-guardian/stop-fill-gap.ts:102 at`
 - `nest/src/common/trading/exit-guardian/stop-fill-gap.ts:70 round2`
@@ -936,14 +937,15 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/automation/automation-loop.service.ts:717 getWatchlistSymbols`
 - `nest/src/modules/automation/automation.controller.ts:731 safe`
 - `nest/src/modules/automation/experiment-review.service.ts:32 norm`
-- `nest/src/modules/automation/stop-guardian.service.ts:2158 progress`
-- `nest/src/modules/automation/stop-guardian.service.ts:632 flat`
+- `nest/src/modules/automation/stop-guardian.service.ts:2136 snapshot`
+- `nest/src/modules/automation/stop-guardian.service.ts:2275 progress`
+- `nest/src/modules/automation/stop-guardian.service.ts:657 flat`
 - `nest/src/modules/backtest/affordable-size.ts:146 floorToStep`
 - `nest/src/modules/backtest/backtest-period.service.ts:910 countBars`
 - `nest/src/modules/backtest/backtest.controller.ts:1045 mapResult`
-- `nest/src/modules/backtest/backtest.service.ts:1823 providerCounts`
-- `nest/src/modules/backtest/backtest.service.ts:4628 chartTime`
-- `nest/src/modules/backtest/backtest.service.ts:851 labelled`
+- `nest/src/modules/backtest/backtest.service.ts:1834 providerCounts`
+- `nest/src/modules/backtest/backtest.service.ts:4663 chartTime`
+- `nest/src/modules/backtest/backtest.service.ts:862 labelled`
 - `nest/src/modules/backtest/break-even.ts:180 med`
 - `nest/src/modules/backtest/break-even.ts:89 round1`
 - `nest/src/modules/backtest/break-even.ts:90 round2`
@@ -968,8 +970,8 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/backtest/score-maths.ts:89 collect`
 - `nest/src/modules/backtest/selection-preview.ts:285 scoredOf`
 - `nest/src/modules/backtest/selection-preview.ts:288 runnable`
-- `nest/src/modules/backtest/selection-run.service.ts:114 num`
-- `nest/src/modules/backtest/selection-run.service.ts:648 num`
+- `nest/src/modules/backtest/selection-run.service.ts:119 num`
+- `nest/src/modules/backtest/selection-run.service.ts:687 num`
 - `nest/src/modules/directives/directives.service.ts:1039 refreshActiveStatuses`
 - `nest/src/modules/directives/directives.service.ts:264 prepare`
 - `nest/src/modules/directives/directives.service.ts:517 mean`
@@ -1054,10 +1056,10 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/scoring/score-velocity.service.ts:112 flatten`
 - `nest/src/modules/scoring/scoring.service.ts:832 debug`
 - `nest/src/modules/scoring/signal-threshold-basis.ts:143 label`
-- `nest/src/modules/scoring/strategy-derivation.service.ts:562 canonicalise`
-- `nest/src/modules/scoring/strategy-derivation.service.ts:710 num`
-- `nest/src/modules/scoring/strategy-derivation.service.ts:711 text`
-- `nest/src/modules/scoring/strategy-derivation.service.ts:712 flag`
+- `nest/src/modules/scoring/strategy-derivation.service.ts:568 canonicalise`
+- `nest/src/modules/scoring/strategy-derivation.service.ts:728 num`
+- `nest/src/modules/scoring/strategy-derivation.service.ts:729 text`
+- `nest/src/modules/scoring/strategy-derivation.service.ts:730 flag`
 - `nest/src/modules/screener/screener.service.ts:183 bump`
 - `nest/src/modules/signals/signal-envelope.service.ts:2205 isRouteable`
 - `nest/src/modules/signals/signal-envelope.service.ts:2390 q`
@@ -1095,8 +1097,8 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/trading/trade-history.controller.ts:933 median`
 - `nest/src/modules/trading/trade-history.controller.ts:939 r2`
 - `nest/src/modules/trading/trade-recorder.service.ts:200 reject`
-- `nest/src/modules/trading/trading-strategy.service.ts:1561 shape`
-- `nest/src/modules/trading/trading-strategy.service.ts:3225 evaluateAllActive`
+- `nest/src/modules/trading/trading-strategy.service.ts:1593 shape`
+- `nest/src/modules/trading/trading-strategy.service.ts:3257 evaluateAllActive`
 - `nest/src/modules/trading/trading-strategy.service.ts:485 num`
 - `nest/src/modules/trend/trend-read.math.ts:173 round1`
 - `nest/src/modules/trend/trend-read.math.ts:174 round3`

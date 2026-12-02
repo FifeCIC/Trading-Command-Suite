@@ -73,6 +73,7 @@ import { APP_VERSION } from '../../version';
 // #1242 — the per-bar management rules (stop in force → target → time stop → tighten) now live in the
 // shared core, so the engine drives the same decisions a live close does instead of a copy of them.
 import { managePositionBar, PositionState } from '../../common/trading/exit-guardian/position-bar';
+import type { StopMove } from '../../common/trading/exit-guardian/position-bar';
 import {
   scoringTotals,
   tradeTotals,
@@ -637,6 +638,16 @@ export interface TradeRecord {
    */
   maxAdversePct?: number;
   maxFavourablePct?: number;
+  /**
+   * ── EVERY TIGHTENING OF THIS POSITION'S STOP, IN ORDER (2026-12-02) ─────────────────────────────
+   * The engine applied these; the record used to keep only the level it ended at, so a managed position
+   * and an unmanaged one were indistinguishable in the output.
+   *
+   * ⚠️ AN EMPTY ARRAY IS A RESULT, NOT AN ABSENCE. On a bot with no tightening rules it means "the stop
+   * never moved", which is precisely what a reader needs to know to judge whether a trail was protecting
+   * anything. Do not conditionally omit it.
+   */
+  stopMoves?: StopMove[];
   barsHeld?: number;
   /** TRUE when the hold crossed a hole in the bar series > 1h — the bracket was unmonitored across it. */
   spansGap?: boolean;
@@ -2172,6 +2183,12 @@ export class BacktestService {
           const tpPrice = currentClose * (1 + (side * tpPct) / 100);
 
           let exitPrice = currentClose;
+          /**
+           * Every tightening of this position's stop, in order (2026-12-02). Empty on a bot with no
+           * tightening rules — and an empty array is a FINDING there ("the stop never moved"), not
+           * missing data, which is why it is always carried rather than conditionally attached.
+           */
+          const stopMoves: StopMove[] = [];
           let exitReason: TradeRecord['exitReason'] = 'EOD';
           /** #1335 — the exit bar's extremes, filled at the exit and carried onto the trade. */
           let exitBarLow: number | undefined;
@@ -2433,6 +2450,18 @@ export class BacktestService {
               },
             );
             position = decision.state;
+            /**
+             * ── THE STOP'S PATH, COLLECTED AS IT HAPPENS (2026-12-02) ──────────────────────────────
+             * A trade used to record only the level it ENDED at, so "the trail protected this" and "the
+             * stop never moved" were indistinguishable in the output. The owner's ask — *"when I click on
+             * NXXT I want to see the adjustments that were made to positions and why they eventually
+             * closed"* — cannot be answered from a final level.
+             *
+             * ⚠️ PUSHED BEFORE THE EXIT CHECK, so the move that CAUSED an exit is included. A trail that
+             * tightens and is then hit on the same bar's range (the next bar in practice) is exactly the
+             * case a reader most needs to see.
+             */
+            if (decision.stopMove) stopMoves.push(decision.stopMove);
             if (decision.exit) {
               exitPrice = decision.exit.price;
               exitReason = decision.exit.kind;
@@ -2560,6 +2589,12 @@ export class BacktestService {
             maxFavourablePct: Number(position.bestPct.toFixed(4)),
             barsHeld: barsWalked,
             spansGap,
+            /**
+             * The stop's path (2026-12-02). Carried on the trade itself so a page can answer "what was
+             * adjusted, when, and by which rule" without a second query and without a schema change —
+             * the run computes it, and a re-run recomputes it.
+             */
+            stopMoves,
           });
 
           // #1176 — feed the closed result back into the balance. In `compound` mode this also

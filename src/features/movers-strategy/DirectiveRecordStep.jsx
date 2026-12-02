@@ -230,6 +230,67 @@ export default function DirectiveRecordStep({ entries, days: windowDays = 30 }) 
         </table>
       </div>
 
+      {/**
+        * ── IS A HIGHER SCORE MORE RIGHT? (2026-12-02) ────────────────────────────────────────────────
+        * The table above says how often each directive was right. It cannot say whether a directive's
+        * CONFIDENCE carries information — and that is the question that decides whether a composite of 90
+        * should be trusted more than one of 40.
+        *
+        * ⚠️ THIS WAS ALREADY COMPUTED AND NEVER SHOWN. `/api/scoring/edge/report` has returned
+        * `scoreBands` since the outcome table existed; nothing rendered it, so the one measurement that
+        * can falsify "higher score = better" was invisible.
+        *
+        * ⚠️ AND IT ALREADY FALSIFIES THE SIMPLE VERSION. Measured 2026-12-02: bullish hit rate is NOT
+        * monotonic in the score band — the 80-100 band reads `no-edge` at 52.6% while the <20 band reads
+        * `edge` at 64.4%. Presenting bands as a single ascending "accuracy" figure would be a lie about
+        * the data the table itself holds. The band is printed as measured, verdict included.
+        */}
+      {Array.isArray(data.scoreBands) && data.scoreBands.length > 0 && (
+        <>
+          <p className="mvp-depth-title">Does a higher score mean more?</p>
+          <div className="mvp-scroll">
+            <table className="mvp-table">
+              <thead>
+                <tr>
+                  <th scope="col">Score band</th>
+                  <th scope="col" className="mvp-num">Bullish hit</th>
+                  <th scope="col" className="mvp-num">Bearish hit</th>
+                  <th scope="col">Bullish verdict</th>
+                  <th scope="col">Bearish verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.scoreBands.map((b) => (
+                  <tr key={b.band}>
+                    <th scope="row" className="mvp-nowrap">{b.band}</th>
+                    <td className="mvp-num">
+                      {pct(b.bullish?.hitRate)}
+                      <span className="mvp-muted"> {b.bullish ? `n=${b.bullish.n}` : ''}</span>
+                    </td>
+                    <td className="mvp-num">
+                      {pct(b.bearish?.hitRate)}
+                      <span className="mvp-muted"> {b.bearish ? `n=${b.bearish.n}` : ''}</span>
+                    </td>
+                    <td className="mvp-nowrap">
+                      <span className={VERDICT_TONE[b.bullish?.verdict] ?? ''}>{b.bullish?.verdict ?? '—'}</span>
+                    </td>
+                    <td className="mvp-nowrap">
+                      <span className={VERDICT_TONE[b.bearish?.verdict] ?? ''}>{b.bearish?.verdict ?? '—'}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Explanation summary="How to read a score band">
+            A band groups every matured prediction by the score the directive gave it, and reports the
+            directional hit rate inside that group. If a higher score were more informative, the hit rate
+            would rise with the band. Measured on this sample it does not rise evenly, which is the finding
+            — not a reason to distrust the table.
+          </Explanation>
+        </>
+      )}
+
       {/*
         ⚠️ THE P/L LINE IS SEPARATE ON PURPOSE. Directional accuracy and profitability are different
         measurements and the API keeps them apart; printing them in one table would let a 94% hit rate read
