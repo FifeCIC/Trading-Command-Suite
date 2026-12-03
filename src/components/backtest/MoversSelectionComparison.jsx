@@ -330,6 +330,17 @@ export function SelectionHistory({
                     <th scope="col">When</th>
                     <th scope="col">Direction</th>
                     <th scope="col" className="mvp-num">Top</th>
+                    {/*
+                      ⚠️ THE SYMBOLS COLUMN IS A JOIN TABLE MADE VISIBLE (2026-12-03). A movers test
+                      is not one run: it is one per-symbol engine run, and the test's `trades` count is
+                      taken AFTER the selection filter. So "29 trades" and "NXXT · 63 engine" are both
+                      true of the same test, and a reader who can only see the first concludes the
+                      engine agreed with the selection. It never does — on 11 Nov the engine took 63
+                      and the filter kept 29 (#1346 measured the same 63/29 split).
+                      The column names the symbol and its engine count so the two populations sit
+                      side by side instead of one hiding the other.
+                    */}
+                    <th scope="col">Symbols</th>
                     <th scope="col" className="mvp-num">Trades</th>
                     <th scope="col" className="mvp-num">Win rate</th>
                     <th scope="col" className="mvp-num">P/L</th>
@@ -349,6 +360,35 @@ export function SelectionHistory({
                         </td>
                         <td className="mvp-nowrap">{row.directionMode ?? '\u2014'}</td>
                         <td className="mvp-num">{row.topN ?? '\u2014'}</td>
+                        <td className="mvp-nowrap">
+                          {Array.isArray(row.runs) && row.runs.length > 0 ? (
+                            row.runs.map((run, i) => (
+                              <span
+                                key={run.runId}
+                                className="mvp-history-run"
+                                // The run id is the key to the per-trade detail that already exists:
+                                // GET /api/backtest/results/:runId returns every trade with its
+                                // maxFavourablePct / maxAdversePct / exitReason. Shown in the title
+                                // rather than navigated to, because this panel is a summary.
+                                title={`${run.symbol} — the engine took ${run.engineTrades} trade(s) on this symbol. Per-trade detail: GET /api/backtest/results/${run.runId}`}
+                              >
+                                {run.symbol}
+                                <span className="mvp-history-run-n">{run.engineTrades}</span>
+                                {i < row.runs.length - 1 ? <span aria-hidden="true">, </span> : null}
+                              </span>
+                            ))
+                          ) : (
+                            // An empty list is NOT "no trades": it means the per-symbol engine run
+                            // did not persist, so this test's per-trade detail cannot be opened.
+                            // Saying "—" would read as "nothing ran".
+                            <span
+                              className="mvp-history-run mvp-history-run--none"
+                              title="No per-symbol engine run was persisted for this test, so its per-trade detail cannot be opened."
+                            >
+                              not stored
+                            </span>
+                          )}
+                        </td>
                         <td className="mvp-num">{row.totals?.trades ?? '\u2014'}</td>
                         <td className="mvp-num">
                           {row.totals?.winRate == null

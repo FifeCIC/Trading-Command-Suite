@@ -131,3 +131,58 @@ describe('parityExposure', () => {
     expect(parityExposure([]).mechanisms).toEqual([]);
   });
 });
+
+/**
+ * ── THE DECISION IS NOT THE FILL PRICE (2026-12-03) ───────────────────────────────────────────────
+ *
+ * The register's verdicts are about the FILL PRICE and its rows say so: *"Stop FILL price"*,
+ * *"Take-profit FILL price"*. One sentence used to fold that in with `EOD`, so a run of stops and
+ * targets read as entirely fictitious.
+ *
+ * Measured on `movers-winners-2026-11-11` top 1 — 22 `SL`, 5 `TP`, 2 `EOD` — the note said
+ * *"29 of 29 trade(s) exited on a mechanism the live account does not reproduce verbatim"*. Every one
+ * of those 27 stops and targets is a close the account would ALSO have made; only the price differs,
+ * and `fillGap` measures that separately at a median 11.84%.
+ */
+describe('the note separates what live would also do from what it cannot do', () => {
+  it('▶ CANARY — stops and targets are reported as a modelled PRICE, not a fictitious exit', () => {
+    const x = parityExposure([
+      ...Array.from({ length: 22 }, () => trade('SL', -1)),
+      ...Array.from({ length: 5 }, () => trade('TP', 1)),
+      ...Array.from({ length: 2 }, () => trade('EOD', -1)),
+    ]);
+    expect(x.fillModelledTrades).toBe(27);
+    expect(x.notActedTrades).toBe(0);
+    expect(x.eodShare).toBeCloseTo(2 / 29, 5);
+
+    // The load-bearing assertion: the sentence must not condemn the decisions.
+    expect(x.note).toContain('would ALSO have hit');
+    expect(x.note).toContain('FILL PRICE is modelled');
+    expect(x.note).not.toContain('does not reproduce verbatim');
+    // ...and it must still name the one thing that truly has no live counterpart.
+    expect(x.note).toContain('DATA ran out');
+  });
+
+  it('▶ CANARY — an all-shared run says so instead of going silent', () => {
+    // With the old sentence removed, a fully-shared run would have had NO lead sentence at all.
+    const x = parityExposure([trade('TIME', 5), trade('TIME', 5)]);
+    expect(x.note).toContain('live shares exactly');
+    expect(x.note).not.toContain('would ALSO have hit');
+  });
+
+  it('the trail is its own fact — recorded live, not acted on (#936)', () => {
+    const x = parityExposure([trade('TRAIL', 3), trade('SL', -1)]);
+    expect(x.notActedTrades).toBe(1);
+    expect(x.fillModelledTrades).toBe(1);
+    expect(x.note).toContain('TRAIL');
+    expect(x.note).toContain('#936');
+  });
+
+  it('the combined totals are unchanged — the split is additive', () => {
+    // A reader of `differingTrades` must see exactly what it saw before this split existed.
+    const x = parityExposure([trade('TIME', 10), trade('SL', -4), trade('TRAIL', 6)]);
+    expect(x.differingTrades).toBe(2);
+    expect(x.differingPnl).toBe(2);
+    expect(x.fillModelledTrades + x.notActedTrades).toBe(2);
+  });
+});

@@ -1540,6 +1540,54 @@ export class SelectionRunService {
       take: limit,
     });
 
+    /**
+     * ── THE MISSING HOP: a selection → its per-symbol engine runs (2026-12-03) ────────────────────
+     *
+     * A movers test is not one run: it is a GROUP of per-symbol `backtestrun` rows (each holding its
+     * own `backtesttrade` rows) that were chosen by a rank, then stamped with `selectionId`. The
+     * chain to answer *"what actually happened to NXXT on 11 Nov"* is therefore THREE hops:
+     *
+     *   datasetName → backtest_selection.id → backtestrun.id (per symbol) → backtesttrade[]
+     *
+     * The first and last hops were already served — this history, and
+     * `GET /api/backtest/results/:runId`, which returns every trade with `maxFavourablePct` /
+     * `maxAdversePct` / `exitReason` / `barsHeld`. **The middle hop was served by nothing**, so the
+     * only way to reach the trades was to query `backtestrun` directly and discover `selectionId`
+     * by reading the service source. Measured cost of that gap: an investigation wrote **seven**
+     * throwaway Prisma scripts to reach data two endpoints already returned.
+     *
+     * ⚠️ `runs` is a LIST, and that is the point: five candidates means five runs. A reader that
+     * assumes one run would silently read one symbol's trades as the whole test.
+     * ⚠️ An EMPTY list is reported as an empty list, never omitted — a selection whose per-symbol
+     * runs failed to persist (the `selectionId` NULL case the model warns about) must not look like
+     * a selection with no trades.
+     */
+    const selectionIds = rows.map((r) => r.id);
+    const runRows = selectionIds.length
+      ? await this.prisma.backtestRun.findMany({
+          where: { selectionId: { in: selectionIds } },
+          select: {
+            id: true,
+            selectionId: true,
+            totalTrades: true,
+            symbol: { select: { ticker: true } },
+            _count: { select: { trades: true } },
+          },
+          orderBy: { id: 'asc' },
+        })
+      : [];
+    const runsBySelection = new Map<string, Array<{ runId: string; symbol: string; engineTrades: number }>>();
+    for (const run of runRows) {
+      if (!run.selectionId) continue;
+      const list = runsBySelection.get(run.selectionId) ?? [];
+      list.push({
+        runId: run.id,
+        symbol: run.symbol?.ticker ?? '(unknown)',
+        engineTrades: run._count.trades,
+      });
+      runsBySelection.set(run.selectionId, list);
+    }
+
     return {
       profiles: new Set(rows.map((r) => r.profileKey)).size,
       selections: rows.map((r) => ({
@@ -1559,6 +1607,7 @@ export class SelectionRunService {
         semanticsVersion: r.semanticsVersion,
         engineVersion: r.engineVersion,
         createdAt: r.createdAt.toISOString(),
+        runs: runsBySelection.get(r.id) ?? [],
       })),
     };
   }

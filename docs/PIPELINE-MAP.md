@@ -81,7 +81,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 > pattern-matching, so a formula in a comment or a string is not a site and a call site is a
 > resolved symbol rather than a name that matches.
 
-**631** source files · **3482** declarations · **412** ratio sites · **1838** nodes · **202** unreferenced
+**631** source files · **3483** declarations · **412** ratio sites · **1838** nodes · **202** unreferenced
 
 | tier | what it means | groups |
 |---|---|---|

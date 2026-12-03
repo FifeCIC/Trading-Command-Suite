@@ -132,7 +132,7 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | [`LogRetentionPanel`](../src/components/system/LogRetentionPanel.jsx) | LogRetentionPanel — the visible face of log retention and volume (#1023). | single | 1 | `settingKey`, `value`, `min`, `max`, `queryKey` | — | — | 3 | 350 |
 | [`MarketContextWidget`](../src/components/MarketContextWidget.jsx) | MarketContextWidget — Compact market context for Dashboard | single | 1 | `caution`, `icon`, `normal`, `watchful`, `prep`, `queryFn`, `refetchInterval` | — | 1 | 5 | 76 |
 | [`MetaStackPipeline`](../src/components/MetaStackPipeline.jsx) | MetaStackPipeline — reusable META.Stack pipeline content (Focused + Technical). | single | 1 | `title`, `subtitle`, `showHeader` | — | 1 | 1 | 358 |
-| [`MoversSelectionComparison`](../src/components/backtest/MoversSelectionComparison.jsx) | MoversSelectionComparison — "is this run better than the previous run of the SAME test?" (#1328). | single | 1 | `runCount`, `profileKey`, `profileLabel`, `semanticsVersion`, `delta`, `configChanges`, `blockedGroups`, `reason`, `count` | — | — | 1 | 382 |
+| [`MoversSelectionComparison`](../src/components/backtest/MoversSelectionComparison.jsx) | MoversSelectionComparison — "is this run better than the previous run of the SAME test?" (#1328). | single | 1 | `runCount`, `profileKey`, `profileLabel`, `semanticsVersion`, `delta`, `configChanges`, `blockedGroups`, `reason`, `count` | yes | — | 2 | 422 |
 | [`NewsDissipationDemo`](../src/components/FeatureLab/NewsDissipationDemo.jsx) | *no description* | single | 1 | `label`, `value`, `color` | — | 15 | 9 | 114 |
 | [`OrderForm`](../src/components/mt5/OrderForm.jsx) | *no description* | single | 1 | `quote`, `onPlaceOrder` | — | — | — | 87 |
 | [`OrderModal`](../src/components/OrderModal.jsx) | *no description* | single | 1 | `hours`, `state` | — | — | 3 | 377 |
@@ -235,7 +235,7 @@ at `/development/theme`; this file is the inventory, not the gallery.
 
 ## Testing — the third of the trio
 
-**9 of 121** components are even *named* in a test file.
+**10 of 121** components are even *named* in a test file.
 
 ⚠️ **CORRECTED 2026-11-19.** This section used to read *"there is no component test runner in
 this project at all"* — no vitest, no testing-library, no jsdom — and that was TRUE when it was

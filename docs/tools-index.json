@@ -1,6 +1,6 @@
 {
   "generatedFrom": "scripts/tools-index.cjs",
-  "count": 222,
+  "count": 223,
   "tools": [
     {
       "name": "analyse-query-patterns.cjs",
@@ -337,6 +337,16 @@
       "category": "comparison",
       "purpose": "detect drift between the seed file and the database",
       "selfTest": false,
+      "reaches": [
+        "npm"
+      ]
+    },
+    {
+      "name": "db-query.cjs",
+      "where": "repo",
+      "category": "database",
+      "purpose": "ONE read-only question against the live database, with no boilerplate.",
+      "selfTest": true,
       "reaches": [
         "npm"
       ]

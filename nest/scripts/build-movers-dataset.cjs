@@ -455,6 +455,21 @@ function evaluateCandidate(c, opts) {
 /** The dataset note. Records the screen, the counts and every exclusion — the durable provenance. */
 function buildNote(input) {
   const { side, answerDate, top, rankedUniverse, unranked, examined, excluded, accepted, window } = input;
+  /**
+   * ── THE UNRANKED COUNT WAS BLAMING DATA CAPTURE FOR AN INACTIVE UNIVERSE (2026-12-03) ─────────
+   *
+   * The note said *"463 further symbol(s) … had no stored session close … (#1321 tracks capturing a
+   * full-market daily series)"*, which reads as a 463-symbol data gap. Measured on 2026-11-23:
+   * the universe is **496 stocks of which only 46 are ACTIVE**, and just **18 active stocks** hold
+   * daily bars. So 450 of those 463 are symbols that were never candidates — the screen is really
+   * *"top movers among the ~46 symbols we track"*, and saying otherwise overstates both the gap and
+   * the reach of the list.
+   *
+   * ⚠️ BOTH FACTS ARE STILL REPORTED, because both are true: some of the rest ARE a real data gap
+   * (#1321), and the list is not a market screen. What changed is that they are no longer one number.
+   */
+  const inactive = Number.isFinite(Number(input.inactive)) ? Number(input.inactive) : 0;
+  const activeUniverse = Number.isFinite(Number(input.activeUniverse)) ? Number(input.activeUniverse) : 0;
   const headline = accepted[0]
     ? `Headline: ${accepted[0].ticker} ${accepted[0].pct >= 0 ? '+' : ''}${accepted[0].pct.toFixed(1)}%.`
     : 'Headline: none — nothing passed the checks.';
@@ -489,7 +504,18 @@ function buildNote(input) {
     spanText +
     (unranked > 0
       ? ` ${unranked} further symbol(s) in the screened universe had no stored session close for ` +
-        `${answerDate} and could not be ranked (#1321 tracks capturing a full-market daily series).`
+        `${answerDate} and could not be ranked.` +
+        (inactive > 0
+          ? ` ⚠️ ${inactive} of those ${unranked} are INACTIVE symbols that were never candidates: the ` +
+            `screen can only rank the ${activeUniverse} active symbol(s), so this list is "top movers ` +
+            'among the symbols we track", not of the market.' +
+            // The REMAINDER is the real capture gap. Naming it separately keeps the #1321 pointer
+            // without letting it absorb 450 symbols that were never candidates.
+            (unranked - inactive > 0
+              ? ` The remaining ${unranked - inactive} are a capture gap rather than a universe ` +
+                'artefact — #1321 tracks widening the stored series.'
+              : '')
+          : ' (#1321 tracks capturing a full-market daily series).')
       : '')
   );
 }
@@ -865,6 +891,39 @@ function selfTest() {
     });
     return /Only 2 prior session/.test(note);
   });
+  /**
+   * ── THE UNRANKED COUNT IS TWO FACTS, NOT ONE (2026-12-03) ─────────────────────────────────────
+   * Measured 2026-11-23: universe **496** stocks of which only **46 active**; 463 unrankable.
+   * So ~450 of the 463 are inactive symbols that were never candidates, and the note that said
+   * *"463 further symbol(s) … no stored session close … (#1321 full-market series)"* overstated a
+   * data gap by ~10× and implied a reach the list does not have.
+   */
+  t('the note splits inactive symbols out of the unranked count', () => {
+    const note = buildNote({
+      side: 'winners', answerDate: '2026-11-23', rankedUniverse: 5, unranked: 463, examined: 15,
+      inactive: 450, activeUniverse: 46,
+      accepted: [{ ticker: 'RETO', pct: 27.6 }], excluded: [],
+      window: { from: '2026-11-16', sessions: 5, short: false },
+    });
+    return (
+      /450 of those 463 are INACTIVE/.test(note) &&
+      /can only rank the 46 active symbol/.test(note) &&
+      /not of the market/.test(note) &&
+      // the capture gap must name the REMAINDER (13), never absorb the 450
+      /The remaining 13 are a capture gap/.test(note) &&
+      /#1321/.test(note) &&
+      !/450 of those 463 are a capture gap/.test(note)
+    );
+  });
+  t('the note still cites the capture gap when no inactive symbols were unranked', () => {
+    const note = buildNote({
+      side: 'winners', answerDate: '2026-11-23', rankedUniverse: 5, unranked: 3, examined: 15,
+      inactive: 0, activeUniverse: 8,
+      accepted: [{ ticker: 'RETO', pct: 27.6 }], excluded: [],
+      window: { from: '2026-11-16', sessions: 5, short: false },
+    });
+    return /3 further symbol\(s\)/.test(note) && /#1321/.test(note) && !/INACTIVE/.test(note);
+  });
 
   return runCases(cases, 'build-movers-dataset');
 }
@@ -967,6 +1026,21 @@ async function main() {
         `[build-movers] ${notRankable} of ${universe.length} universe symbol(s) could not be ranked ` +
           `(${noBarsAtAll} had no bars in the window at all; ${notRankable - noBarsAtAll} had bars but no usable close pair) — see #1321`,
       );
+      /**
+       * ⚠️ THE ACTIVE COUNT IS THE ONE THAT MATTERS, AND IT WAS ONLY IN THE HEADER (2026-12-03).
+       * "463 of 496 could not be ranked" reads as a data gap; measured, **450 of those 496 are inactive
+       * symbols** that were never candidates. The screen's real reach is the active set, and saying it
+       * here stops the next reader concluding the capture is 93% broken when most of it is by design.
+       */
+      const inactiveCount = universe.filter((s) => !s.active).length;
+      const activeCount = universe.filter((s) => s.active).length;
+      if (inactiveCount > 0) {
+        console.log(
+          `[build-movers] ⚠️ ${inactiveCount} of those are INACTIVE (never candidates) — the screen's real ` +
+            `reach is the ${activeCount} active symbol(s), so a list built here is "top movers among the ` +
+            'symbols we track", not of the market.',
+        );
+      }
     }
     if (!ranked.length) {
       console.error(`[build-movers] ✖ nothing to rank. No ${plan.universe === 'all' ? 'symbol' : 'stock'} in the universe has a stored session close for ${plan.answerDate}.`);
@@ -1098,6 +1172,9 @@ async function main() {
       top: plan.top,
       rankedUniverse: moves.length,
       unranked: notRankable,
+      // The split the note now states, so a reader can tell a data gap from an inactive universe.
+      inactive: universe.filter((s) => !s.active).length,
+      activeUniverse: universe.filter((s) => s.active).length,
       examined: examined.length,
       accepted,
       excluded,

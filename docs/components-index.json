@@ -9,7 +9,7 @@
       "single": 31,
       "orphan": 0
     },
-    "tested": 9,
+    "tested": 10,
     "withInlineStyles": 46,
     "withHex": 67
   },
@@ -2515,7 +2515,7 @@
       "name": "MoversSelectionComparison",
       "file": "src/components/backtest/MoversSelectionComparison.jsx",
       "purpose": "MoversSelectionComparison — \"is this run better than the previous run of the SAME test?\" (#1328).",
-      "lines": 382,
+      "lines": 422,
       "consumers": 1,
       "consumerFiles": [
         "src/pages/MoversStrategyBacktestPage.jsx"
@@ -2532,9 +2532,9 @@
         "reason",
         "count"
       ],
-      "hasTest": false,
+      "hasTest": true,
       "inlineStyles": 0,
-      "hexLiterals": 1
+      "hexLiterals": 2
     },
     {
       "name": "NewsDissipationDemo",

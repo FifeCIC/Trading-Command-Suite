@@ -69,6 +69,16 @@ export interface ParityExposure {
   differingTrades: number;
   differingPnl: number;
   /**
+   * Trades whose DECISION live also makes, where only the FILL PRICE is modelled (stop / take-profit).
+   *
+   * ⚠️ SPLIT OUT FROM `differingTrades` ON 2026-12-03 BECAUSE THE TWO READ AS THE SAME THING AND ARE
+   * NOT. A stop that is hit is a close the account would also have made; only the price differs. The
+   * combined figure made a run of 22 stops and 5 targets read as entirely fictitious.
+   */
+  fillModelledTrades: number;
+  /** Trades that exited on the trail — live records the decision and does not act on it yet (#936). */
+  notActedTrades: number;
+  /**
    * Share of TRADES that ended because the data ran out (0-1).
    *
    * ⚠️ THIS IS THE MOST IMPORTANT NUMBER IN THE FILE AND IT IS NOT A PARITY DETAIL. An end-of-data
@@ -166,6 +176,35 @@ export function parityExposure(
   const differingTrades = mechanisms.filter((m) => m.differs).reduce((a, m) => a + m.trades, 0);
   const differingPnl = money(mechanisms.filter((m) => m.differs).reduce((a, m) => a + m.pnl, 0));
 
+  /**
+   * ── THREE DIFFERENT FACTS, WHICH ONE SENTENCE USED TO COLLAPSE (2026-12-03) ─────────────────────
+   *
+   * `differs` is TRUE whenever a mechanism's verdict is not `shared` — but the REGISTER's verdicts are
+   * about the FILL PRICE, and its rows say so in their own names: *"Stop FILL price"*, *"Take-profit
+   * FILL price"* (`parity-register.ts`). A stop that is hit is a decision the account also makes; only
+   * the price it books at is modelled. `trail` is different again — live records the decision and does
+   * not act (#936). `EOD` has no live event at all.
+   *
+   * 🛑 MEASURED, AND IT READ AS A CONDEMNATION OF THE WHOLE RUN. On 2026-11-11 top 1 the note said
+   * *"29 of 29 trade(s) exited on a mechanism the live account does not reproduce verbatim"* — for a
+   * run of **22 stops and 5 targets**, every one of which live would ALSO have closed. The reader
+   * concludes the result is fiction when the truth is *"the same trades close; the stop may fill a few
+   * percent worse, which `fillGap` measures separately (median 11.84%)"*.
+   *
+   * ⚠️ THE AXIS IS THE DECISION, NOT THE VERDICT. These two sets are a reading of the register's own
+   * rows for THIS note — they do not change any verdict, and `differs` / `differingTrades` are left
+   * exactly as they were for every caller that already uses them.
+   *
+   * REGISTER: docs/SETTLED-DECISIONS.md row 269 — this is the note belonging to that artefact, and
+   *           the artefact's numbers are untouched; only what its sentence CLAIMS has been corrected.
+   */
+  const FILL_MODELLED: ReadonlySet<string> = new Set(['stop-fill', 'tp-fill']);
+  const NOT_ACTED: ReadonlySet<string> = new Set(['trail']);
+  const sumOf = (set: ReadonlySet<string>) =>
+    mechanisms.filter((m) => set.has(m.mechanism)).reduce((a, m) => a + m.trades, 0);
+  const fillModelledTrades = sumOf(FILL_MODELLED);
+  const notActedTrades = sumOf(NOT_ACTED);
+
   const engineOnlyTrades = mechanisms.find((m) => m.verdict === 'engine-only')?.trades ?? 0;
   const eodShare = list.length ? engineOnlyTrades / list.length : 0;
   const engineOnly = mechanisms.find((m) => m.verdict === 'engine-only');
@@ -173,10 +212,19 @@ export function parityExposure(
   if (list.length === 0) {
     parts.push('No trade closed, so there is no exposure to attribute.');
   } else {
-    parts.push(
-      `${differingTrades} of ${list.length} trade(s) exited on a mechanism the live account does not `
-      + `reproduce verbatim (${money(differingPnl)} of ${money(netPnl)}).`,
-    );
+    if (fillModelledTrades > 0) {
+      parts.push(
+        `${fillModelledTrades} of ${list.length} closed on a stop or target the account would ALSO have hit — `
+        + 'the FILL PRICE is modelled, not the decision the bot made. The size of that modelling error is '
+        + 'measured separately as the stop-fill gap.',
+      );
+    }
+    if (notActedTrades > 0) {
+      parts.push(
+        `${notActedTrades} exited on the TRAIL, which the live guardian records and does not act on yet (#936) `
+        + '— so these closes exist in the run and not in the account.',
+      );
+    }
     if (eodShare >= 0.5) {
       parts.push(
         `MOST of this result is NOT closed trades: ${engineOnlyTrades} of ${list.length} positions were `
@@ -188,6 +236,10 @@ export function parityExposure(
         `${engineOnly.trades} ended because the DATA ran out (${money(engineOnly.pnl)}) — an event with no `
         + 'live counterpart, not a decision the bot made.',
       );
+    }
+    // Only worth saying when nothing else explained the run — otherwise it repeats three facts above.
+    if (!fillModelledTrades && !notActedTrades && !engineOnly) {
+      parts.push(`${list.length} of ${list.length} trade(s) exited on a mechanism live shares exactly.`);
     }
   }
   if (unmapped.length) {
@@ -203,6 +255,10 @@ export function parityExposure(
     unmapped,
     differingTrades,
     differingPnl,
+    // The split the note now leads with. `differingTrades` remains the total of both plus any other
+    // non-`shared` mechanism, so an existing reader is unaffected.
+    fillModelledTrades,
+    notActedTrades,
     eodShare,
     note: parts.join(' '),
   };

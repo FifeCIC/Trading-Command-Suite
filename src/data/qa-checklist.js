@@ -881,7 +881,7 @@ const QA_CHECKLIST = [
     system: 'nest/scripts/build-movers-dataset.cjs · screenVerdict() · --min-move / --max-sessions-back / --series-direction · backtest_period + marketbar',
     name: 'The day-list builder refuses a flat list and a multi-session move',
     procedure: 'From `nest/`, run `node scripts/build-movers-dataset.cjs --side winners --date 2026-11-18 --top 3 --examine 25 --dry-run`, then `--side losers --date 2026-11-16 --top 3 --examine 25 --dry-run`, then `--self-test`.',
-    expected: 'The first refuses with "the weakest accepted move is 4.7%, below --min-move 5%" and writes nothing; the second lists `NXXT … 3 session(s) back — not a single-day move (limit 1)` under excluded. `--self-test` reports **56/56**.',
+    expected: 'The first refuses with "the weakest accepted move is 4.7%, below --min-move 5%" and writes nothing; the second lists `NXXT … 3 session(s) back — not a single-day move (limit 1)` under excluded. `--self-test` reports **58/58** — two of the cases check that the note splits INACTIVE symbols out of the unranked count rather than blaming the data capture for them.',
     category: 'Data integrity',
     priority: 'high',
     versionNote: '2026-11-23 — register row 253. Three refusals now stand between a screen and a write: two series disagreeing on SIGN, a move spanning more than `--max-sessions-back` sessions, and a list whose weakest member is below `--min-move`. Before this every path led to a write, which is how three day lists looked like results. ⚠️ The scale check is inert on most days (`series check NOT RUN`) because the `1d` series holds no close for the answer day — reported, not hidden (#1321). Measured effect: 3 day lists became 14 (11 new, 30 symbol-periods; three winner days refused at 4.2–4.7%).',

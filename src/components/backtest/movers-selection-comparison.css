@@ -209,3 +209,38 @@
   white-space: nowrap;
   color: var(--color-warning);
 }
+
+/*
+ * The per-symbol engine run behind a stored test (2026-12-03).
+ * A movers test is one engine run per candidate symbol, and its `trades` count is taken AFTER the
+ * selection filter — so "29 trades" and "NXXT · 63 engine" describe the same test. The symbol carries
+ * the engine count as a small superscript so the two populations are read together, never one alone.
+ */
+.mvp-history-run {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  /* `--ink` is the canonical primary text token. `--text` does not exist — it was written here by
+   * habit and `validate-css-tokens` caught it: an undefined custom property is DROPPED, not an error,
+   * so the row would have silently inherited whatever colour it was inside. */
+  color: var(--ink);
+}
+.mvp-history-run-n {
+  margin-left: 3px;
+  font-size: 9.5px;
+  /*
+   * ⚠️ `--ink-soft`, not `opacity` (2026-12-03). Fading `var(--text)` to 0.62 lowers the contrast
+   * ratio by an unknown amount that changes with whatever sits behind the panel; `--ink-soft` is the
+   * token the theme already boosted for WCAG AA. Small text has to clear 4.5:1, so it may not be
+   * dimmed by a property nobody measures.
+   */
+  color: var(--ink-soft);
+  vertical-align: super;
+  letter-spacing: 0.02em;
+}
+/* "not stored" is a different fact from "no trades" — it says the detail cannot be opened. */
+.mvp-history-run--none {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-style: italic;
+  color: var(--color-warning);
+}

@@ -218,7 +218,10 @@
     "routes:reachability": "node scripts/validate-route-reachability.cjs",
     "routes:reachability:report": "node scripts/validate-route-reachability.cjs --report",
     "routes:reachability:write": "node scripts/validate-route-reachability.cjs --write",
-    "routes:reachability:self-test": "node scripts/validate-route-reachability.cjs --self-test"
+    "routes:reachability:self-test": "node scripts/validate-route-reachability.cjs --self-test",
+    "db:query": "node scripts/db-query.cjs",
+    "db:query:self-test": "node scripts/db-query.cjs --self-test",
+    "db:tables": "node scripts/db-query.cjs --tables"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.20",
