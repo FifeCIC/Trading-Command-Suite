@@ -111,7 +111,9 @@ import ParityStep from '../features/movers-strategy/ParityStep.jsx';
 import { dayLabel, progressLabel } from '../features/movers-strategy/format.js';
 import { previewCells, hiddenCount, formatMove } from '../features/movers-strategy/day-list-preview.js';
 import { sumExitMix, exitSummary, readState } from '../features/movers-strategy/exit-mix.js';
-import { aggregateMix, mixLabel, plMixChips } from '../features/movers-strategy/pl-mix.js';
+import { mixLabel, plMixChips } from '../features/movers-strategy/pl-mix.js';
+// How much of this P/L actually happened — extracted 2026-12-03 to keep the page under its size band.
+import { usePlReality } from '../features/movers-strategy/use-pl-reality.js';
 import { formatAmount } from '../core/format-utils.js';
 // The margin annotation between two steps: what the step above does not yet show, from data we already have.
 import StepAuditNote from '../components/StepAuditNote.jsx';
@@ -526,84 +528,12 @@ export default function MoversStrategyBacktestPage() {
   const comparisonView = useMemo(() => buildComparisonView(okRuns, totals), [okRuns, totals]);
 
   /**
-   * ── WHAT THESE DAYS COULD NOT REPRODUCE LIVE (2026-11-23, corrected 2026-12-02) ─────────────────
-   * Each day's server response carries `exitDivergence` over the population its tiles describe. A
-   * movers run is where the trail matters most — the strategy is tuned toward letting a move run — so
-   * the reader needs to know how much of the result would not have happened in the account, where the
-   * live guardian only RECORDS the trail decision (#936).
-   *
-   * 🛑 IT USED TO REPORT HALF THE GAP AND SILENTLY DROP THE LARGER HALF (measured 2026-12-02). The
-   * block returned `null` unless `trailExits > 0`, so on 2026-11-11 — a day with ZERO trail exits and
-   * **154 of 186 trades ending at EOD for +18,684.35**, i.e. 102% of the headline P/L — it rendered
-   * nothing at all. The server reported it; the page discarded it because the gate asked one
-   * question. That is the "computed and thrown away" shape this page exists to avoid, and it hid the
-   * answer to the owner's own question about why the biggest mover made the least money.
-   *
-   * ⚠️ REPORT ONLY. Nothing here re-decides an exit or hides a trade: the trail exits are real fills in
-   * the simulation and stay in every figure above. `null` only when a day reported NO divergence AND
-   * no marks — an absent note means "fully reproducible", and a zero-row block would imply a mechanism
-   * was checked and found fine.
+   * ── HOW MUCH OF THIS P/L ACTUALLY HAPPENED ──────────────────────────────────────────────────────
+   * Extracted 2026-12-03: this block pushed the page past the 2,000-line band, and the answer to a
+   * size warning is a split rather than a ratified exemption. `use-pl-reality.js` carries the four
+   * memos and their full reasoning; the page only decides where each answer is RENDERED.
    */
-  const liveGapView = useMemo(() => {
-    const rows = okRuns.map((r) => r.exitDivergence).filter(Boolean);
-    if (!rows.length) return null;
-    const trailExits = rows.reduce((a, d) => a + (d.trailExits ?? 0), 0);
-    const eodExits = rows.reduce((a, d) => a + (d.eodExits ?? 0), 0);
-    const trades = rows.reduce((a, d) => a + (d.trades ?? 0), 0);
-    const trailPnl = rows.reduce((a, d) => a + (d.trailPnl ?? 0), 0);
-    const eodPnl = rows.reduce((a, d) => a + (d.eodPnl ?? 0), 0);
-    if (!trailExits && !eodExits) return null;
-    return {
-      trailExits,
-      eodExits,
-      trades,
-      trailPnl,
-      eodPnl,
-      withGap: rows.filter((d) => (d.trailExits ?? 0) + (d.eodExits ?? 0) > 0).length,
-      days: rows.length,
-    };
-  }, [okRuns]);
-
-  /**
-   * How much of the P/L above actually happened. `exitDivergence.eodPnl` is the marked half, and it
-   * is summed over the same days the tiles describe — so the split always adds back to the tile.
-   *
-   * ⚠️ SUMMED FROM MONEY, NEVER AVERAGED FROM PER-DAY SHARES. A five-day average of percentages
-   * across days with different totals is the same defect as adding medians.
-   */
-  const plMixView = useMemo(() => {
-    const totals = okRuns.map((r) => ({
-      total: Number(r?.totals?.netPnl) || 0,
-      unrealised: Number(r?.exitDivergence?.eodPnl) || 0,
-    }));
-    return aggregateMix(totals);
-  }, [okRuns]);
-
-  /**
-   * One chip per quantity the server reports on `exitDivergence`, so a gap cannot be computed and
-   * then dropped for want of a branch.
-   *
-   * ⚠️ THE MARKED-TRADE COUNT IS NOT REPEATED HERE (2026-12-02). `plMixChips()` above already states
-   * it — "154 of 186 marked" — with a tone derived from the share. Rendering it a second time three
-   * inches lower produced two centred chips carrying the same number, which is the duplication this
-   * page has been de-duplicated for twice before. What belongs here is only what the P/L split cannot
-   * express: that some of those closes exist in a run and not in the account (#936).
-   */
-  const liveGapChips = useMemo(() => {
-    if (!liveGapView) return [];
-    const chips = [];
-    if (liveGapView.trailExits > 0) {
-      chips.push({
-        code: 'trail',
-        tone: 'warn',
-        label: 'Trail exits',
-        value: `${liveGapView.trailExits} of ${liveGapView.trades}`,
-        detail: `Those trades exited on a tightened stop. The live guardian only RECORDS the trail decision and moves nothing (#936), so these exits would not have happened in the account.`,
-        meaning: 'A result leaning on the trail is an upper bound until #936 is resolved.',
-      });
-    }
-    return chips;
-  }, [liveGapView]);
+  const { liveGapView, plMixView, recordMix, liveGapChips } = usePlReality(okRuns);
 
   /**
    * Config ids → the labels the trade-management table already uses. An id the page cannot label is
@@ -1722,6 +1652,25 @@ export default function MoversStrategyBacktestPage() {
                   label="this run"
                   tone={okRuns[okRuns.length - 1]?.best?.improved ? 'pos' : ''}
                 />
+                {/**
+                  * ── THE RECORD'S OWN QUALIFICATION, IN THE COLLAPSED HEADER (2026-12-03) ────────────
+                  * The header is what a reader sees WITHOUT opening step 3, and it printed
+                  * "2,631.96 best per day · not beaten" for a record whose 22 of 22 trades were marks.
+                  * A qualifier that only exists inside the panel is a qualifier for people who were
+                  * already suspicious.
+                  *
+                  * ⚠️ FIVE WORDS AT MOST, per the page's own rule. `all a mark` is the strongest form
+                  * of the message and fits; the full sentence and its figures are in the panel.
+                  */}
+                {recordMix?.state === 'all' && (
+                  <StepMeta value="all a mark" label="record" tone="neg" />
+                )}
+                {recordMix?.state === 'most' && (
+                  <StepMeta value="mostly a mark" label="record" tone="warn" />
+                )}
+                {recordMix?.state === 'unknown' && (
+                  <StepMeta value="not recorded" label="record split" />
+                )}
               </>
             )}
           >

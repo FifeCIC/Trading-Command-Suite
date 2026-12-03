@@ -81,7 +81,7 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 > pattern-matching, so a formula in a comment or a string is not a site and a call site is a
 > resolved symbol rather than a name that matches.
 
-**631** source files · **3481** declarations · **411** ratio sites · **1829** nodes · **201** unreferenced
+**631** source files · **3482** declarations · **412** ratio sites · **1838** nodes · **202** unreferenced
 
 | tier | what it means | groups |
 |---|---|---|
@@ -92,6 +92,31 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 ## Divergent edges — the same maths, DIFFERENT rules
 
 **This is the #1069 shape.** The computation is identical after normalisation, but the sites disagree about the conditions they apply — a different sign test, a different guard, or a different value when the computation cannot run. Read the `conditions:` and `guarded by:` lines: that is where two copies stop agreeing.
+
+### 32 sites — `(V1/V2)*100`
+
+- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
+  - `(acc.margin/acc.equity)*100`
+- `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
+  - `totalCost>0?(totalPnl/totalCost)*100:0`
+  - guarded by: `totalCost>0`
+- `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
+  - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
+  - guarded by: `result.maxPossible>0`
+- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
+  - `(recent/entry)*100`
+- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
+  - `(prior/entry)*100`
+- `nest/src/modules/backtest/best-run.service.ts:362` — `view()` → `share`
+  - `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0?(unrealised/row.netPnl)*100:null`
+  - guarded by: `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0`
+- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
+  - `kept.length?(wins/kept.length)*100:0`
+  - guarded by: `kept.length`
+- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
+  - `totalTrades?(totalWins/totalTrades)*100:0`
+  - guarded by: `totalTrades`
+- … and 24 more
 
 ### 31 sites — `((V1-V2)/V2)*100`
 
@@ -112,30 +137,6 @@ fabricated 1,172 bars (#1068) is only findable through the second.
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:134` — `calculate()` → `dist20`
   - `sma20>0?((lastClose-sma20)/sma20)*100:0`
   - guarded by: `sma20>0`
-- … and 23 more
-
-### 31 sites — `(V1/V2)*100`
-
-- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
-  - `(acc.margin/acc.equity)*100`
-- `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
-  - `totalCost>0?(totalPnl/totalCost)*100:0`
-  - guarded by: `totalCost>0`
-- `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
-  - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
-  - guarded by: `result.maxPossible>0`
-- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
-  - `(recent/entry)*100`
-- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
-  - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
-  - `kept.length?(wins/kept.length)*100:0`
-  - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
-  - `totalTrades?(totalWins/totalTrades)*100:0`
-  - guarded by: `totalTrades`
-- `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
-  - `(currentAtr/lastClose)*100`
 - … and 23 more
 
 ### 19 sites — `(V1-V2)/V3`
@@ -419,6 +420,31 @@ _… and 3 further group(s)._
 
 Identical after normalisation: variable names differ, the computation does not.
 
+### 32 sites — `(V1/V2)*100`
+
+- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
+  - `(acc.margin/acc.equity)*100`
+- `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
+  - `totalCost>0?(totalPnl/totalCost)*100:0`
+  - guarded by: `totalCost>0`
+- `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
+  - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
+  - guarded by: `result.maxPossible>0`
+- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
+  - `(recent/entry)*100`
+- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
+  - `(prior/entry)*100`
+- `nest/src/modules/backtest/best-run.service.ts:362` — `view()` → `share`
+  - `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0?(unrealised/row.netPnl)*100:null`
+  - guarded by: `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0`
+- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
+  - `kept.length?(wins/kept.length)*100:0`
+  - guarded by: `kept.length`
+- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
+  - `totalTrades?(totalWins/totalTrades)*100:0`
+  - guarded by: `totalTrades`
+- … and 24 more
+
 ### 31 sites — `((V1-V2)/V2)*100`
 
 - `nest/src/modules/backtest/backtest.controller.ts:1150` — `benchmark()` → `bhReturnPct`
@@ -438,30 +464,6 @@ Identical after normalisation: variable names differ, the computation does not.
 - `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:134` — `calculate()` → `dist20`
   - `sma20>0?((lastClose-sma20)/sma20)*100:0`
   - guarded by: `sma20>0`
-- … and 23 more
-
-### 31 sites — `(V1/V2)*100`
-
-- `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
-  - `(acc.margin/acc.equity)*100`
-- `nest/src/modules/automation/automation-loop.service.ts:3212` — `capturePortfolioSnapshot()`
-  - `totalCost>0?(totalPnl/totalCost)*100:0`
-  - guarded by: `totalCost>0`
-- `nest/src/modules/automation/multi-protocol-ranking.service.ts:86` — `rankAcrossProtocols()` → `normalizedScore`
-  - `result.maxPossible>0?(result.score/result.maxPossible)*100:0`
-  - guarded by: `result.maxPossible>0`
-- `nest/src/modules/automation/stop-guardian.service.ts:2314` — `observeExhaustion()`
-  - `(recent/entry)*100`
-- `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
-  - `(prior/entry)*100`
-- `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
-  - `kept.length?(wins/kept.length)*100:0`
-  - guarded by: `kept.length`
-- `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
-  - `totalTrades?(totalWins/totalTrades)*100:0`
-  - guarded by: `totalTrades`
-- `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
-  - `(currentAtr/lastClose)*100`
 - … and 23 more
 
 ### 19 sites — `(V1-V2)/V3`
@@ -684,7 +686,7 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
   - guarded by: `mid>0`
 - … and 28 more
 
-### 31 sites — `(VN/VN)*N`
+### 32 sites — `(VN/VN)*N`
 
 - `nest/src/modules/alerts/alert-trigger.service.ts:837` — `checkMarginUtilization()` → `utilPct`
   - `(acc.margin/acc.equity)*100`
@@ -698,15 +700,16 @@ Numeric literals blanked. **This is where divergent maths hides** — same struc
   - `(recent/entry)*100`
 - `nest/src/modules/automation/stop-guardian.service.ts:2315` — `observeExhaustion()`
   - `(prior/entry)*100`
+- `nest/src/modules/backtest/best-run.service.ts:362` — `view()` → `share`
+  - `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0?(unrealised/row.netPnl)*100:null`
+  - guarded by: `unrealised!=null&&Number.isFinite(unrealised)&&row.netPnl!==0`
 - `nest/src/modules/backtest/selection-run.service.ts:1039` — `runSelection()`
   - `kept.length?(wins/kept.length)*100:0`
   - guarded by: `kept.length`
 - `nest/src/modules/backtest/selection-run.service.ts:1132` — `runSelection()` → `winRate`
   - `totalTrades?(totalWins/totalTrades)*100:0`
   - guarded by: `totalTrades`
-- `nest/src/modules/directives/implementations/momentum-and-macro.directives.ts:228` — `calculate()` → `atrPct`
-  - `(currentAtr/lastClose)*100`
-- … and 23 more
+- … and 24 more
 
 ### 17 sites — `Math.round((VN/VN)*N)`
 
@@ -946,6 +949,7 @@ What is EXCLUDED, and why each exclusion exists — every one of them was a fals
 - `nest/src/modules/backtest/backtest.service.ts:1834 providerCounts`
 - `nest/src/modules/backtest/backtest.service.ts:4663 chartTime`
 - `nest/src/modules/backtest/backtest.service.ts:862 labelled`
+- `nest/src/modules/backtest/best-run.service.ts:214 sameCents`
 - `nest/src/modules/backtest/break-even.ts:180 med`
 - `nest/src/modules/backtest/break-even.ts:89 round1`
 - `nest/src/modules/backtest/break-even.ts:90 round2`

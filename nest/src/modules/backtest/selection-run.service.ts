@@ -1213,6 +1213,18 @@ export class SelectionRunService {
     });
 
     /**
+     * ⚠️ COMPUTED HERE, BEFORE THE RECORD, AND REUSED BELOW (2026-12-03). It was called once at the
+     * bottom of this method, after `bestRun.consider()` had already written the record — so the record
+     * could not know how much of its own total was a mark. That is how the app came to hold
+     * **18,253.22** as its best `movers-selection` result when **154 of its 186 trades were `EOD` for
+     * +18,684.35** and the REALISED figure was **−431.13**.
+     *
+     * One computation, two readers: the record stores the money, the response serves the summary. A
+     * second call would be two answers waiting to disagree.
+     */
+    const exitDivergence = summariseExitDivergence(admittedTrades);
+
+    /**
      * ── THE BEST RESULT FOR THIS TEST, KEPT (#1341) ──────────────────────────────────────────────
      *
      * ⚠️ THE KEY EXCLUDES THE DAY ON PURPOSE. `profileKey` above identifies ONE TEST OF ONE DAY, which
@@ -1243,6 +1255,8 @@ export class SelectionRunService {
       config: appliedConfig,
       runId: stored.id,
       engineVersion: APP_VERSION,
+      // How much of this total never happened, so the record can say so about itself.
+      unrealisedPnl: exitDivergence.eodPnl,
     });
 
     /**
@@ -1469,7 +1483,7 @@ export class SelectionRunService {
        * it. A movers run is where the trail matters most (the owner tuned toward letting the move run),
        * and before this a per-day result gave no way to see that part of it was trail-dependent.
        */
-      exitDivergence: summariseExitDivergence(admittedTrades),
+      exitDivergence,
       /** #1335 — the same fill-assumption report, over the same population. */
       fillGap: summariseFillGap(admittedTrades),
       /** #1341 — the best ever for this test, and whether this run is the new one. */

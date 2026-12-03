@@ -158,3 +158,13 @@
   color: var(--ink-soft);
   line-height: 1.4;
 }
+
+/* ── THE RECORD'S OWN PAPER SHARE (2026-12-03) ────────────────────────────────────────────────
+   Above `because`, because it changes how the "Per day" column may be read. `warn` is the tone the
+   whole component already uses for "differs", so it is reused rather than inventing a second one. */
+.brp-paper {
+  margin-top: 8px;
+}
+.brp-paper--warn {
+  color: var(--color-warning);
+}

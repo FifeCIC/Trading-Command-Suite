@@ -50,7 +50,17 @@ function fakePrisma(seed: Row[] = [], opts: { failWrite?: boolean; failRead?: bo
       const k = key(where.scope_profileKey);
       const idx = rows.findIndex((r) => key(r) === k);
       if (idx === -1) throw new Error('record not found');
-      rows[idx] = { ...rows[idx], attempts: rows[idx].attempts + (data.attempts?.increment ?? 0) };
+      /**
+       * ⚠️ MERGES EVERY FIELD, NOT ONLY THE ATTEMPT COUNTER (2026-12-03). It used to apply
+       * `attempts.increment` and DISCARD the rest, so a test of any other `update` payload read as
+       * "nothing was written" — a harness that silently swallowed what it was asked to carry.
+       */
+      const { attempts, ...rest } = data ?? {};
+      rows[idx] = {
+        ...rows[idx],
+        ...rest,
+        attempts: rows[idx].attempts + (attempts?.increment ?? 0),
+      };
       return { ...rows[idx] };
     },
   };
@@ -229,5 +239,144 @@ describe('bestProfileKey', () => {
 
   it('treats a missing bot as its own case rather than as the empty string', () => {
     expect(bestProfileKey(['p', null])).not.toBe(bestProfileKey(['p', '']));
+  });
+});
+
+/**
+ * ── HOW MUCH OF A RECORD ACTUALLY HAPPENED (2026-12-03) ───────────────────────────────────────────
+ *
+ * Measured the day this was added: the best `movers-selection` record read **18,253.22 per day** and
+ * **154 of its 186 trades were `EOD` for +18,684.35** — a REALISED **−431.13**. The panel printed that
+ * total under *"not beaten"*, so the app was telling the operator their best work was something that
+ * never closed. The record now carries the marked half beside the number it qualifies.
+ */
+describe('best-run — the record carries how much of itself never happened', () => {
+  const service = (seed: Row[] = []) => {
+    const { prisma, rows } = fakePrisma(seed);
+    return { svc: new BestRunService(prisma), rows };
+  };
+
+  it('stores the marked half, and derives the share from it', async () => {
+    const { svc, rows } = service();
+    const r = await svc.consider(candidate({ netPnl: 18253.22, days: 1, unrealisedPnl: 18684.35 }));
+    expect(rows[0].unrealisedPnl).toBe(18684.35);
+    expect(r.best!.unrealisedPnl).toBe(18684.35);
+    // 102.4% — above 100 means the realised half was NEGATIVE. Arithmetic, not a bug.
+    expect(r.best!.unrealisedShare).toBeCloseTo(102.36, 1);
+  });
+
+  it('▶ CANARY — a caller that did not measure it stores NULL, never 0', async () => {
+    // `0` is the lie that matters: it would claim every one of the 49 pre-existing records was fully
+    // realised. `null` is a REPORTED "not recorded".
+    const { svc, rows } = service();
+    const r = await svc.consider(candidate({ unrealisedPnl: undefined }));
+    expect(rows[0].unrealisedPnl ?? null).toBeNull();
+    expect(r.best!.unrealisedPnl).toBeNull();
+    expect(r.best!.unrealisedShare).toBeNull();
+  });
+
+  it('a zero total has no share — 0/0 must not render as a percentage', async () => {
+    const { svc } = service();
+    const r = await svc.consider(candidate({ netPnl: 0, unrealisedPnl: 0 }));
+    expect(r.best!.unrealisedShare).toBeNull();
+    // ...but the money is still reported: 0 marked is a real observation.
+    expect(r.best!.unrealisedPnl).toBe(0);
+  });
+
+  it('▶ CANARY — an improved record takes the NEW run’s marked half, not the old one', async () => {
+    // Leaving the old value on an update would attach one run's paper share to another run's total.
+    const { svc } = service();
+    await svc.consider(candidate({ netPnl: 100, days: 1, unrealisedPnl: 90 }));
+    const r = await svc.consider(candidate({ netPnl: 500, days: 1, unrealisedPnl: 0 }));
+    expect(r.improved).toBe(true);
+    expect(r.best!.unrealisedPnl).toBe(0);
+    expect(r.best!.unrealisedShare).toBe(0);
+  });
+
+  it('the record is still decided on per-day alone — the new field changes no verdict', async () => {
+    // The qualification is BESIDE the basis, never in front of it: ranking stays a maths decision.
+    const { svc } = service();
+    const first = await svc.consider(candidate({ netPnl: 1000, days: 1, unrealisedPnl: 1000 }));
+    expect(first.improved).toBe(false); // first record
+    const worse = await svc.consider(candidate({ netPnl: 500, days: 1, unrealisedPnl: 0 }));
+    expect(worse.improved).toBe(false); // a fully-realised but smaller result does NOT take the record
+    expect(worse.best!.unrealisedPnl).toBe(1000);
+  });
+});
+
+describe('best-run — a record can complete a fact about ITSELF', () => {
+  /**
+   * ⚠️ THE IDENTITY IS THE RESULT, NOT THE `runId` — and my first version of this rule compared run
+   * ids, which can never match on a re-run (a re-run is a NEW run). It was dead code that read as
+   * protection, and the canary below would have passed against it because the fixture reused an id a
+   * real re-run never would. Measured live on 2026-11-19: a re-run reproduced 2,631.96 across 22
+   * trades exactly, and the record stayed `null`.
+   */
+  const seed = (over: Row = {}) => [{
+    id: 'id-0', scope: 'movers-selection',
+    profileKey: bestProfileKey(['movers-v1-long', 'long', 'top1', '15:30']),
+    label: 'Movers long · top 1 · 15:30',
+    perDay: 2631.9618, netPnl: 2631.9618, days: 1, trades: 22, wins: 21,
+    winRate: 95.5, profitFactor: 2635.6, configJson: null,
+    achievedAt: new Date('2026-11-23T21:43:19.108Z'), attempts: 11,
+    runId: 'the-original-run', semanticsVersion: EXECUTION_SEMANTICS, engineVersion: '0.184.0',
+    unrealisedPnl: null,
+    ...over,
+  }];
+  const svc = (rows: Row[]) => {
+    // `fakePrisma` COPIES its seed, so assertions must read the fake's OWN rows.
+    const fake = fakePrisma(rows);
+    return { svc: new BestRunService(fake.prisma), rows: fake.rows };
+  };
+
+  it('▶ CANARY — a re-run that REPRODUCES the record fills its missing qualification', async () => {
+    const h = svc(seed());
+    const r = await h.svc.consider(candidate({
+      netPnl: 2631.9618, days: 1, trades: 22, wins: 21,
+      // A REAL re-run: same result, brand-new id.
+      runId: 'a-brand-new-run', unrealisedPnl: 2631.9618,
+    }));
+    expect(r.improved).toBe(false);                   // the verdict is untouched
+    expect(r.best!.perDay).toBeCloseTo(2631.9618);    // ...and so is the number
+    expect(h.rows[0].unrealisedPnl).toBe(2631.9618);  // the FACT is completed
+    /**
+     * ⚠️ AND THE RESPONSE MUST CARRY IT. Returning a row read BEFORE the write reported
+     * `unrealisedPnl: null` on the very response that filled it — measured live, the column held
+     * 2,631.96 while the API answered null, so the page said "not recorded" and the fix looked broken.
+     */
+    expect(r.best!.unrealisedPnl).toBe(2631.9618);
+    expect(r.best!.unrealisedShare).toBeCloseTo(100, 6);
+  });
+
+  it('▶ CANARY — a DIFFERENT result never rewrites a record’s paper share', async () => {
+    // Attaching one run's marked half to another run's total is the defect this rule exists to avoid.
+    for (const over of [
+      { netPnl: 100 },            // different money
+      { trades: 18 },             // different population
+      { wins: 5 },                // different outcome mix
+    ]) {
+      const h = svc(seed());
+      const r = await h.svc.consider(candidate({
+        netPnl: 2631.9618, days: 1, trades: 22, wins: 21, unrealisedPnl: 90, ...over,
+      }));
+      expect(r.improved).toBe(false);
+      expect(h.rows[0].unrealisedPnl).toBeNull();
+    }
+  });
+
+  it('a known value is never overwritten by a reproducing run', async () => {
+    const h = svc(seed({ unrealisedPnl: 400 }));
+    await h.svc.consider(candidate({
+      netPnl: 2631.9618, days: 1, trades: 22, wins: 21, unrealisedPnl: 999,
+    }));
+    expect(h.rows[0].unrealisedPnl).toBe(400);
+  });
+
+  it('a caller that measured nothing leaves the record unknown', async () => {
+    const h = svc(seed());
+    await h.svc.consider(candidate({
+      netPnl: 2631.9618, days: 1, trades: 22, wins: 21, unrealisedPnl: null,
+    }));
+    expect(h.rows[0].unrealisedPnl).toBeNull();
   });
 });

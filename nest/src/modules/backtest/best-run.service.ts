@@ -63,6 +63,17 @@ export interface BestCandidate {
   config?: unknown;
   runId?: string | null;
   engineVersion: string;
+  /**
+   * ── HOW MUCH OF `netPnl` NEVER HAPPENED (2026-12-03) ────────────────────────────────────────────
+   * The `EOD` half, in money — Σ P/L of trades the engine ended because the bars ran out, which live
+   * has no equivalent of. `undefined`/`null` means the caller did not measure it, and the record then
+   * carries `NULL` = *not recorded*, never `0` = *fully realised*.
+   *
+   * ⚠️ IT DOES NOT CHANGE THE VERDICT. `perDay` still decides a record. This is the qualification
+   * beside that verdict, because the record the app currently holds is 102% paper and printed
+   * under "not beaten".
+   */
+  unrealisedPnl?: number | null;
 }
 
 export interface BestRecord {
@@ -77,6 +88,15 @@ export interface BestRecord {
     achievedAt: string;
     attempts: number;
     runId: string | null;
+    /**
+     * The `EOD` half of `netPnl`, in money — or `null` when the record predates the column.
+     *
+     * ⚠️ `null` IS "NOT RECORDED", NOT "ZERO". 49 records predate this field, and rendering them as
+     * fully realised would be a confident answer to a question nothing answered.
+     */
+    unrealisedPnl: number | null;
+    /** `unrealisedPnl / netPnl` as a percentage, or `null` where either side makes it meaningless. */
+    unrealisedShare: number | null;
   } | null;
   /** Whether THIS run replaced the record. `false` on the first run, because nothing was beaten. */
   improved: boolean;
@@ -119,6 +139,22 @@ export class BestRunService {
    * ⚠️ IT NEVER THROWS FOR A STORAGE FAILURE. A record is a convenience that protects a decision; a
    * run that produced real numbers must not be failed by the bookkeeping beside it. The failure is
    * REPORTED in `because`, never swallowed — an unreported skip would read as "no improvement".
+   *
+   * ── DECISION (2026-12-03, primary) ──
+   * WHAT:      a record now carries `unrealisedPnl` — how much of its own `netPnl` was an end-of-data
+   *            MARK rather than a close — and the panel says so.
+   * WHY:       measured on the live store, the best `movers-selection` record was 18,253.22 per day
+   *            with 154 of 186 trades at `EOD` for +18,684.35 against a REALISED −431.13 — 102.4%
+   *            paper, printed under "Not beaten". No real result could ever beat it, so the mechanism
+   *            this class exists to protect was protecting a figure that never closed.
+   * INSTEAD OF: deciding the record on REALISED P/L. That re-ranks every stored record against a new
+   *            basis, which is a maths decision for the owner; this change only makes the existing
+   *            record honest about itself.
+   * REVERSE BY: dropping the `unrealisedPnl` column from `BacktestBest`, the `unrealisedPnl` field on
+   *            `BestCandidate`/`BestRecord`, and the `brp-paper` block in `BestRecordPanel`.
+   * REGISTER:  docs/SETTLED-DECISIONS.md row 327
+   * GUARD:     best-run.spec.ts (22, canaried: `?? 0` fails 1, no trade identity fails 1, stale view
+   *            fails 1) · `src/features/movers-strategy/pl-mix.test.js` (16)
    */
   async consider(candidate: BestCandidate): Promise<BestRecord> {
     const perDay = perDayOf(candidate.netPnl, candidate.days);
@@ -155,8 +191,57 @@ export class BestRunService {
       // A run that did not beat the record still COUNTS — otherwise "unchanged" and "not run" read
       // the same, which is the state that lets a loop think it is making progress.
       await this.touch(candidate.scope, candidate.profileKey);
+      /**
+       * ── BUT A RECORD CAN LEARN A FACT ABOUT ITSELF (2026-12-03) ────────────────────────────────
+       *
+       * A record written before `unrealisedPnl` existed carries `NULL` = not recorded, and re-running
+       * the same day does not improve it, so it would stay unknown forever while the panel says
+       * "cannot judge" about the very run the operator just re-ran.
+       *
+       * ⚠️ THE RULE IS "REPRODUCES THE RECORD", NOT "SAME runId" — AND MY FIRST VERSION GOT THAT
+       * WRONG. It compared `existing.runId === candidate.runId`, which can never be true: a re-run is
+       * a NEW run with a NEW id, so the rule was dead code that read as protection. Measured live: a
+       * re-run of 2026-11-19 reproduced 2,631.96 across 22 trades exactly, and the record stayed
+       * `null` with the fill-in rule "passing" because it was never reachable.
+       *
+       * The identity that IS checkable is the RESULT: same money to the cent, same trade count, same
+       * win count, over the same profile and the same number of days. That is the same measurement by
+       * any standard worth stating, so its paper share belongs to the record.
+       *
+       * ⚠️ IT STILL NEVER OVERWRITES A KNOWN VALUE, and it never touches the verdict — `perDay` is
+       * untouched and `improved` stays false.
+       */
+      const sameCents = (a: number, b: number) => Math.abs(a - b) < 0.005;
+      const reproducesRecord = Boolean(
+        existing
+        && candidate.unrealisedPnl != null
+        && existing.unrealisedPnl == null
+        && sameCents(candidate.netPnl, existing.netPnl)
+        && candidate.trades === existing.trades
+        && candidate.wins === existing.wins
+        && candidate.days === existing.days,
+      );
+      let completed = existing;
+      if (reproducesRecord) {
+        try {
+          /**
+           * ⚠️ THE UPDATE'S RESULT IS WHAT GETS RETURNED (2026-12-03). Returning `this.view(existing)`
+           * — a row read BEFORE the write — reported `unrealisedPnl: null` on the very response that
+           * had just filled it, and the page renders this field. Measured: the column held 2,631.96
+           * while the API answered `null`, so the fix looked like it had not worked.
+           */
+          completed = await this.prisma.backtestBest.update({
+            where: { scope_profileKey: { scope: candidate.scope, profileKey: candidate.profileKey } },
+            data: { unrealisedPnl: candidate.unrealisedPnl },
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          // The verdict stands; only the qualification is missing. Reported, never thrown.
+          this.logger.warn(`Best-run qualification write failed for ${candidate.label} — ${message}`);
+        }
+      }
       return {
-        best: existing ? this.view(existing) : null,
+        best: completed ? this.view(completed) : null,
         improved: false,
         previous,
         because: `no improvement — ${perDay.toFixed(2)} per day is not above the record ${existing!.perDay.toFixed(2)}`
@@ -184,6 +269,9 @@ export class BestRunService {
           engineVersion: candidate.engineVersion,
           achievedAt: new Date(),
           attempts: 1,
+          // ⚠️ `?? null`, NOT `?? 0` — see `BestCandidate.unrealisedPnl`. A caller that did not measure
+          // it must leave the record saying so.
+          unrealisedPnl: candidate.unrealisedPnl ?? null,
         },
         update: {
           label: candidate.label.slice(0, 191),
@@ -198,6 +286,9 @@ export class BestRunService {
           runId: candidate.runId ?? null,
           semanticsVersion: EXECUTION_SEMANTICS,
           engineVersion: candidate.engineVersion,
+          // The qualification follows the record it belongs to. Leaving the OLD value on an update
+          // would attach one run's paper share to another run's total.
+          unrealisedPnl: candidate.unrealisedPnl ?? null,
           achievedAt: new Date(),
           attempts: { increment: 1 },
         },
@@ -232,8 +323,7 @@ export class BestRunService {
     return rows.map((r) => this.view(r));
   }
 
-  private async read(scope: BestScope, profileKey: string) {
-    try {
+  private async read(scope: BestScope, profileKey: string) {    try {
       return await this.prisma.backtestBest.findUnique({
         where: { scope_profileKey: { scope, profileKey } },
       });
@@ -261,8 +351,18 @@ export class BestRunService {
   private view(row: {
     perDay: number; netPnl: number; days: number; trades: number; winRate: number;
     profitFactor: number | null; configJson: string | null; achievedAt: Date; attempts: number;
-    runId: string | null;
+    runId: string | null; unrealisedPnl?: number | null;
   }): NonNullable<BestRecord['best']> {
+    /**
+     * ⚠️ THE SHARE IS DERIVED HERE SO NO CALLER CAN COMPUTE IT DIFFERENTLY. Two writers of one fact
+     * drift, and the second one gets the next fix (rule 4). A zero or non-finite total has no share —
+     * `0/0` is NaN, and NaN rendered as a percentage is a blank that reads as "fine".
+     */
+    const unrealised = row.unrealisedPnl ?? null;
+    const share = unrealised != null && Number.isFinite(unrealised) && row.netPnl !== 0
+      ? (unrealised / row.netPnl) * 100
+      : null;
+
     return {
       perDay: row.perDay,
       netPnl: row.netPnl,
@@ -274,6 +374,8 @@ export class BestRunService {
       achievedAt: row.achievedAt.toISOString(),
       attempts: row.attempts,
       runId: row.runId,
+      unrealisedPnl: unrealised,
+      unrealisedShare: share == null || !Number.isFinite(share) ? null : share,
     };
   }
 }

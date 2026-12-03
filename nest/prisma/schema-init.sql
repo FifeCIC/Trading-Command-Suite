@@ -271,6 +271,7 @@ CREATE TABLE `backtest_best` (
     `engineVersion` VARCHAR(20) NOT NULL,
     `achievedAt` DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     `attempts` INTEGER NOT NULL DEFAULT 1,
+    `unrealisedPnl` DOUBLE NULL,
 
     INDEX `backtest_best_scope_perDay_idx`(`scope`, `perDay`),
     UNIQUE INDEX `backtest_best_scope_profileKey_key`(`scope`, `profileKey`),

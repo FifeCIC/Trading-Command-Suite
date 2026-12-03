@@ -519,6 +519,21 @@ model BacktestBest {
   achievedAt  DateTime @default(now())
   /// Every attempt measured against it, so "unchanged" is distinguishable from "not run".
   attempts    Int @default(1)
+  /// ── HOW MUCH OF `netPnl` NEVER HAPPENED (2026-12-03) ─────────────────────────────────────────────
+  /// The marked half, in money: the Σ P/L of trades the engine ended because the BARS RAN OUT, which
+  /// live has no equivalent of (`exit-equivalence.ts` → `EOD`, `equivalent: 'none'`).
+  ///
+  /// ⚠️ MEASURED, AND IT WAS THE RECORD ITSELF. The best `movers-selection` record reads 18,253.22
+  /// per day — the 2026-11-11 top-10 run — and 154 of its 186 trades were `EOD` for +18,684.35,
+  /// against a REALISED −431.13. So the app's "best ever" was 102% paper, and the panel printed it
+  /// under "not beaten" without a word of qualification. A record that can never be beaten by a real
+  /// result is worse than no record: it tells the operator their best work is something that did not
+  /// happen.
+  ///
+  /// ⚠️ NULLABLE AND NO DEFAULT, DELIBERATELY. `NULL` means NOT RECORDED — 49 rows predate this
+  /// column — and a default of 0 would claim every one of them was fully realised. "Cannot judge"
+  /// must not render as "fine" (`development-philosophy` §7).
+  unrealisedPnl Float?
 
   @@map("backtest_best")
   @@unique([scope, profileKey])

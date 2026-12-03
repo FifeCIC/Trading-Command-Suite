@@ -171,3 +171,9 @@
 .step-acc__body > .mvp-panel > .mvp-panel-title {
   margin-top: 8px;
 }
+
+/* `warn` for the record's paper share (2026-12-03). `is-pos`/`is-neg` existed; this is the missing
+   middle tone, and it reuses the warning token rather than inventing a colour. */
+.step-acc__stat.is-warn strong {
+  color: var(--color-warning);
+}

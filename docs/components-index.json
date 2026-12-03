@@ -998,7 +998,7 @@
       "name": "BestRecordPanel",
       "file": "src/components/backtest/BestRecordPanel.jsx",
       "purpose": "BestRecordPanel — \"has this test ever been better than it is now?\" (#1341).",
-      "lines": 255,
+      "lines": 305,
       "consumers": 4,
       "consumerFiles": [
         "src/core/architecture-reference.js",
