@@ -16,6 +16,9 @@ import { apiPost, apiGet } from '../core/api/client';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import EmptyState from '../components/EmptyState';
 import ApiOfflineBanner from '../components/ApiOfflineBanner';
+import NoticeBlock from '../components/NoticeBlock';
+import { noticeFromError } from '../core/notices/from-error.js';
+import { formatDecimals } from '../core/format-utils';
 import './advanced-research.css';
 import { PageInfoSlotContent } from '../core/top-row-slot';
 
@@ -38,9 +41,43 @@ export default function AdvancedResearchPage() {
     onSuccess: () => setLastSymbol(symbol.toUpperCase()),
   });
 
+  /**
+   * ── THERE IS NO BULK INDICATOR ROUTE, AND THE PANEL ASSUMED ONE (2026-12-04, #1367) ─────────────
+   * This called `/api/indicators/:symbol`, which no controller declares, inside a query whose failure
+   * the panel did not branch on — so the Technical tab rendered a full grid of `—` that reads as
+   * "no data yet" rather than "the URL is wrong". It had never shown a number.
+   *
+   * The declared route is `/api/indicators/:symbol/:indicator` and it returns ONE series with a
+   * `currentValue`. So the panel's figures are fetched as the five series it actually displays.
+   *
+   * ⚠️ BOLLINGER IS GONE FROM THIS PANEL, and so is MACD's signal line — neither is served by the
+   * indicator service (`rsi · macd · sma · ema · atr · adx · cci · mfi`). They were rendering `—` for
+   * the same reason and would have gone on doing so. A card that can never fill is not a placeholder;
+   * it is a claim that the number exists.
+   *
+   * ⚠️ NO per-series catch. One failed series fails the query, so `isError` is true and the panel says
+   * so. Quietly substituting `null` per indicator would put five honest-looking dashes back.
+   */
+  const INDICATOR_CARDS = [
+    { key: 'rsi14', indicator: 'rsi', period: 14 },
+    { key: 'macd', indicator: 'macd', period: 14 },
+    { key: 'sma20', indicator: 'sma', period: 20 },
+    { key: 'sma50', indicator: 'sma', period: 50 },
+    { key: 'sma200', indicator: 'sma', period: 200 },
+  ];
   const indicatorsQuery = useQuery({
     queryKey: ['indicators', lastSymbol],
-    queryFn: () => apiGet(`/api/indicators/${lastSymbol}?tf=1d`),
+    queryFn: async () => {
+      const pairs = await Promise.all(
+        INDICATOR_CARDS.map(async (d) => {
+          const r = await apiGet(
+            `/api/indicators/${encodeURIComponent(lastSymbol)}/${d.indicator}?tf=1d&period=${d.period}`,
+          );
+          return [d.key, typeof r?.currentValue === 'number' ? r.currentValue : null];
+        }),
+      );
+      return Object.fromEntries(pairs);
+    },
     enabled: !!lastSymbol,
     staleTime: 30000,
   });
@@ -291,36 +328,35 @@ export default function AdvancedResearchPage() {
             {selected === 'technical' && (
               <div className="ar-panel">
                 <h2>{lastSymbol} — Technical Indicators</h2>
-                {indicatorsQuery.isLoading ? <LoadingSkeleton variant="card" count={1} /> : (
+                {indicatorsQuery.isLoading ? <LoadingSkeleton variant="card" count={1} /> : indicatorsQuery.isError ? (
+                  <NoticeBlock
+                    notice={noticeFromError(indicatorsQuery.error, 'TCS-SYS-002', { operation: 'load technical indicators' })}
+                  />
+                ) : (
                   <div className="ar-tech-grid">
                     <div className="ar-tech-card">
                       <span className="ar-tech-label">RSI (14)</span>
-                      <span className="ar-tech-val" style={{ color: (ind.rsi || 50) > 70 ? 'var(--color-loss)' : (ind.rsi || 50) < 30 ? 'var(--color-profit)' : 'var(--ink)' }}>
-                        {ind.rsi?.toFixed(1) || '—'}
+                      <span className="ar-tech-val" style={{ color: (ind.rsi14 ?? 50) > 70 ? 'var(--color-loss)' : (ind.rsi14 ?? 50) < 30 ? 'var(--color-profit)' : 'var(--ink)' }}>
+                        {formatDecimals(ind.rsi14, 1)}
                       </span>
-                      <span className="ar-tech-sub">{(ind.rsi || 50) > 70 ? 'Overbought' : (ind.rsi || 50) < 30 ? 'Oversold' : 'Neutral'}</span>
+                      <span className="ar-tech-sub">{(ind.rsi14 ?? 50) > 70 ? 'Overbought' : (ind.rsi14 ?? 50) < 30 ? 'Oversold' : 'Neutral'}</span>
                     </div>
                     <div className="ar-tech-card">
                       <span className="ar-tech-label">MACD</span>
-                      <span className="ar-tech-val">{ind.macd?.macd?.toFixed(3) || '—'}</span>
-                      <span className="ar-tech-sub">Signal: {ind.macd?.signal?.toFixed(3) || '—'}</span>
+                      <span className="ar-tech-val">{formatDecimals(ind.macd, 3)}</span>
+                      <span className="ar-tech-sub">MACD line — the service does not return a signal line</span>
                     </div>
                     <div className="ar-tech-card">
                       <span className="ar-tech-label">SMA 20</span>
-                      <span className="ar-tech-val">{ind.sma20?.toFixed(2) || '—'}</span>
+                      <span className="ar-tech-val">{formatDecimals(ind.sma20, 2)}</span>
                     </div>
                     <div className="ar-tech-card">
                       <span className="ar-tech-label">SMA 50</span>
-                      <span className="ar-tech-val">{ind.sma50?.toFixed(2) || '—'}</span>
+                      <span className="ar-tech-val">{formatDecimals(ind.sma50, 2)}</span>
                     </div>
                     <div className="ar-tech-card">
                       <span className="ar-tech-label">SMA 200</span>
-                      <span className="ar-tech-val">{ind.sma200?.toFixed(2) || '—'}</span>
-                    </div>
-                    <div className="ar-tech-card">
-                      <span className="ar-tech-label">Bollinger Bands</span>
-                      <span className="ar-tech-val">{ind.bollinger?.upper?.toFixed(2) || '—'} / {ind.bollinger?.lower?.toFixed(2) || '—'}</span>
-                      <span className="ar-tech-sub">Middle: {ind.bollinger?.middle?.toFixed(2) || '—'}</span>
+                      <span className="ar-tech-val">{formatDecimals(ind.sma200, 2)}</span>
                     </div>
                   </div>
                 )}

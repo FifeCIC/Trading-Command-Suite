@@ -31,7 +31,7 @@ can use. Lift it into `src/components` when a SECOND page needs it, and not befo
 | component | what it is | tier | consumers | declared props | test | inline styles | hex | lines |
 |---|---|---|---|---|---|---|---|---|
 | [`LoadingSkeleton`](../src/components/LoadingSkeleton.jsx) | Reusable loading skeleton component with variants. | primitive | 77 | `variant`, `count`, `rows`, `cols`, `lines`, `className` | yes | 4 | — | 78 |
-| [`NoticeBlock`](../src/components/NoticeBlock.jsx) | NoticeBlock — renders ONE registry notice (#826). | primitive | 64 | `notice`, `compact` | yes | — | 2 | 74 |
+| [`NoticeBlock`](../src/components/NoticeBlock.jsx) | NoticeBlock — renders ONE registry notice (#826). | primitive | 66 | `notice`, `compact` | yes | — | 2 | 74 |
 | [`ApiOfflineBanner`](../src/components/ApiOfflineBanner.jsx) | *no description* | primitive | 27 | `serviceName`, `port`, `compact` | yes | — | — | 79 |
 | [`EmptyState`](../src/components/EmptyState.jsx) | Reusable "no data" placeholder with icon, title, description, and optional action button. | primitive | 27 | `icon`, `title`, `description`, `actionLabel`, `actionHref`, `actionOnClick`, `className` | yes | — | — | 59 |
 | [`PageInfoPopover`](../src/components/PageInfoPopover.jsx) | PageInfoPopover — ℹ icon that shows a tooltip with page description | primitive | 17 | `children`, `label` | — | — | — | 43 |
@@ -158,7 +158,7 @@ These have the widest reach, so a change to one has the widest blast radius — 
 ones worth a contract and a test before anything else.
 
 - **LoadingSkeleton** — 77 consumers
-- **NoticeBlock** — 64 consumers
+- **NoticeBlock** — 66 consumers
 - **ApiOfflineBanner** — 27 consumers
 - **EmptyState** — 27 consumers
 - **PageInfoPopover** — 17 consumers · ⚠️ **no test**

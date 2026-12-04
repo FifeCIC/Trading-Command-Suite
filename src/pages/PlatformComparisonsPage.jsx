@@ -38,15 +38,24 @@ export default function PlatformComparisonsPage() {
   }, []);
 
   useEffect(() => {
-    apiGet('/api/providers')
+    /**
+     * ── `/api/providers` DOES NOT EXIST (2026-12-04, #1367) ──────────────────────────────────────
+     * The provider list lives at `/api/providers/health`, under `providers`, and this call pointed at
+     * a path no controller declares — inside a `.catch(() => {})`, so it had never once succeeded and
+     * nothing said so. The seed below still carries the ids, so the page looked right; the merge that
+     * was meant to add any provider the seed does not know about never ran.
+     */
+    apiGet('/api/providers/health')
       .then((data) => {
-        if (Array.isArray(data) && data.length) {
-          setProviders((prev) => {
-            const apiIds = data.map((p) => p.id || p.provider).filter(Boolean);
-            return [...new Set([...prev, ...apiIds])];
-          });
-        }
+        const list = Array.isArray(data?.providers) ? data.providers : [];
+        if (!list.length) return;
+        setProviders((prev) => {
+          const apiIds = list.map((p) => p.id || p.provider).filter(Boolean);
+          return [...new Set([...prev, ...apiIds])];
+        });
       })
+      // Quiet on purpose: the seed is the page's declared source, and this only ADDS to it. It is not
+      // quiet about being wrong — the URL is now the declared one, so a failure here is a real outage.
       .catch(() => {});
   }, []);
 

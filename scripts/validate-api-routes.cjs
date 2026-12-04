@@ -642,6 +642,34 @@ function endOfStringLiteral(s, start) {
 
 // ── 1b. SELF-TEST — prove the parser fails when it should ───────────────────────────────────────
 //
+/**
+ * ── A DECLARED `:param` MUST MATCH A LITERAL SEGMENT, OR EVERY REAL CALL IS REPORTED DEAD ────────
+ * Measured 2026-12-04: `PUT /api/system/settings/registry/notifications.detailLevel` was reported as
+ * an invented route. It is not — `PUT /api/system/settings/registry/:key` declares it, and the key is
+ * a dotted setting name (`notifications.detailLevel` is one of the 47 declared keys).
+ *
+ * ⚠️ THE OLD TEST WAS EXACT STRING EQUALITY on two normalised paths, so it could only ever match when
+ * the frontend ALSO used an expression (`${id}` → `:p`). A page that names a known key literally —
+ * which is the better thing to do, because it makes the key greppable — was indistinguishable from a
+ * typo. A guard that fires on correct code gets ignored, and this one had already been wrong three
+ * times in one afternoon.
+ *
+ * The comparison is per SEGMENT, so `:p` absorbs exactly one segment: a wrong path depth still fails,
+ * and a wrong verb still fails. That is deliberately not a prefix match.
+ */
+function routeMatches(verb, url) {
+  const key = `${verb} ${url}`;
+  if (routes.has(key)) return true;
+  const want = url.split('/');
+  for (const declared of routes) {
+    if (!declared.startsWith(`${verb} `)) continue;
+    const have = declared.slice(verb.length + 1).split('/');
+    if (have.length !== want.length) continue;
+    if (have.every((seg, i) => seg === ':p' || seg === want[i])) return true;
+  }
+  return false;
+}
+
 // ⚠️ REQUIRED by the repo's own rule: *"Any NEW audit or validator script must ship a `--self-test`…
 // A guard that has never been observed to fail is a decoration."* This one has now been wrong three
 // times in one afternoon (truncated at a nested template, split at a `?` inside an expression,
@@ -681,7 +709,7 @@ if (process.argv.includes('--self-test')) {
   for (const [label, raw, expected, mustMatch, routeVerb = 'GET'] of CASES) {
     const variants = urlVariants(raw);
     const hasVariant = variants.includes(expected);
-    const matches = variants.some((v) => routes.has(`${routeVerb} ${v}`));
+    const matches = variants.some((v) => routeMatches(routeVerb, v));
 
     if (!mustMatch) {
       // NEGATIVE case: the variant must NOT be produced at all, because producing it hides a defect.
@@ -709,8 +737,29 @@ if (process.argv.includes('--self-test')) {
 
   // Sanity: a made-up route must never match, or the positive cases above prove nothing.
   const bogus = urlVariants('/api/self-test-these-words-do-not-exist/${id}');
-  if (bogus.some((v) => routes.has(`GET ${v}`))) {
+  if (bogus.some((v) => routeMatches('GET', v))) {
     console.error('  ✖ a made-up route matched a declared route — the positive cases are worthless');
+    failures += 1;
+  }
+
+  /**
+   * ── `:param` vs a LITERAL SEGMENT (2026-12-04, #1367) ────────────────────────────────────────────
+   * Three directions, because a wildcard is the easiest thing in this file to over-widen:
+   *   · a dotted literal MUST match the declared `:key` route (that was the false positive),
+   *   · a deeper path must NOT match (wildcards absorb exactly one segment),
+   *   · the wrong verb must NOT match.
+   */
+  const dotted = ['PUT', '/api/system/settings/registry/notifications.detailLevel'];
+  if (!routeMatches(dotted[0], dotted[1])) {
+    console.error('  ✖ a literal segment did not match the declared ":param" route — a LIVE call reads as dead');
+    failures += 1;
+  }
+  if (routeMatches('PUT', '/api/system/settings/registry/a/b')) {
+    console.error('  ✖ a path two segments deeper matched — ":p" is absorbing more than one segment');
+    failures += 1;
+  }
+  if (routeMatches('POST', '/api/system/settings/registry/notifications.detailLevel')) {
+    console.error('  ✖ the wrong VERB matched — routeMatches must key on the verb');
     failures += 1;
   }
 
@@ -857,7 +906,7 @@ for (const file of walk(FE_SRC, /\.(jsx?|mjs)$/)) {
 // unresolved rather than as a failure. Reporting a blank URL as a defect is how a guard loses trust.
 const parseGaps = calls.filter((c) => c.variants.length === 0);
 const checkable = calls.filter((c) => c.variants.length > 0);
-const missing = checkable.filter((c) => !c.variants.some((v) => routes.has(`${c.verb} ${v}`)));
+const missing = checkable.filter((c) => !c.variants.some((v) => routeMatches(c.verb, v)));
 
 // ── 4. Report ───────────────────────────────────────────────────────────────────────────────────
 console.log('validate-api-routes — frontend URL vs declared NestJS route');

@@ -97,7 +97,7 @@ export default function StrategyComparisonPage() {
 
   const query = useQuery({
     queryKey: ['strategy-comparison'],
-    queryFn: () => apiGet('/api/bots/strategy-comparison'),
+    queryFn: () => apiGet('/api/trading/strategy-comparison'),
     refetchInterval: 30000,
   });
 

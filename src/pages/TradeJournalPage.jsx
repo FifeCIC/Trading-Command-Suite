@@ -6,6 +6,8 @@ import { feedUnavailable } from '../core/api/feed-state.js';
 import { normaliseAlert } from '../core/alerts';
 import { formatDuration, timeAgo } from '../core/format-utils';
 import { decisionScore } from '../core/decision-score';
+import { noticeFromError } from '../core/notices/from-error.js';
+import NoticeBlock from '../components/NoticeBlock';
 // #1093 — the optional in-app prompt + button for closed trades with no recorded exit. Renders
 // only while the gap exists; it is the app-side replacement for the MT5 terminal ritual (R48).
 import ExitDataRecoveryNotice from '../components/ExitDataRecoveryNotice';
@@ -217,6 +219,18 @@ function AlertRow({ alert, onSeen, onOpen, acking }) {
 
 export default function TradeJournalPage() {
   const [analyzing, setAnalyzing] = useState(null);
+  /**
+   * ── THE RESULT HAD NOWHERE TO GO (2026-12-04, #1367) ───────────────────────────────────────────
+   * `handleAnalyze` posted to `/api/journal/entries/analyze` — a route that does not exist; the real
+   * one takes the id in the PATH (`POST /api/journal/entries/:id/analyze`) — and swallowed the 404.
+   * Even a correct call would have shown nothing, because the handler discarded the `{ analysis }`
+   * body and the card only renders `entry.aiAnalysis`, which nothing ever writes.
+   *
+   * So the "AI Review" button spun, stopped, and did nothing: an absent feature presented as present.
+   * The result is held here, keyed by entry, so the card can render what the server actually said.
+   */
+  const [analysisById, setAnalysisById] = useState({});
+  const [analysisError, setAnalysisError] = useState(null);
 
   // ── DB-first: the app's own reconciled trade history ──
   const historyQuery = useQuery({
@@ -362,9 +376,16 @@ export default function TradeJournalPage() {
 
   const handleAnalyze = async (id) => {
     setAnalyzing(id);
+    setAnalysisError(null);
     try {
-      await apiPost('/api/journal/entries/analyze', { id });
-    } catch { /* analysis endpoint may not exist yet */ }
+      // The id is a PATH segment on the real route, not a body field.
+      const res = await apiPost(`/api/journal/entries/${encodeURIComponent(id)}/analyze`);
+      setAnalysisById((prev) => ({ ...prev, [id]: res?.analysis ?? 'The server returned no analysis.' }));
+    } catch (err) {
+      // Never swallowed: a failure here is the difference between "no analysis yet" and "the request
+      // was refused", and they render identically otherwise.
+      setAnalysisError(noticeFromError(err, 'TCS-SYS-002', { operation: 'analyse this trade' }));
+    }
     setAnalyzing(null);
   };
 
@@ -700,7 +721,10 @@ export default function TradeJournalPage() {
                   <button className="tj-btn-ai" onClick={() => handleAnalyze(entry.id)} disabled={analyzing === entry.id}>
                     {analyzing === entry.id ? 'Analyzing...' : 'AI Review'}
                   </button>
-                  {entry.aiAnalysis && <div className="tj-analysis"><pre>{entry.aiAnalysis}</pre></div>}
+                  {(analysisById[entry.id] || entry.aiAnalysis) && (
+                    <div className="tj-analysis"><pre>{analysisById[entry.id] || entry.aiAnalysis}</pre></div>
+                  )}
+                  <NoticeBlock notice={analysisError} compact />
                 </div>
               </>
             )}
