@@ -18,7 +18,25 @@ import { APP_VERSION } from '../../version';
  *
  * GET /api/architecture/manifest
  */
-@Controller('api/architecture')
+/**
+ * ⚠️ `@Controller('architecture')`, NOT `'api/architecture'` (fixed 2026-12-03).
+ *
+ * The global prefix already supplies `/api`, so the old `'api/architecture'` served this at
+ * **`/api/api/architecture/manifest`** — a path this file's own docblock says it does not use — while
+ * the documented `/api/architecture/manifest` answered **404**. Measured: every other architecture
+ * route (`index`, `facts`, `section/:key`, `search`, `entries`, `boundaries`) is under
+ * `/api/architecture/*` from `@Controller('architecture')`, so this was the single outlier.
+ *
+ * It mattered because this endpoint is described in `architecture-reference.js`,
+ * `architecture-framework.data.js` and `architecture-index.js` as *the machine-readable system map
+ * agents should query instead of reading large data files*. Every one of those instructions pointed
+ * at the 404. Nothing calls the doubled path, so no caller is broken by the correction.
+ *
+ * Found by `scripts/validate-api-routes.cjs --find provider health`, which printed
+ * `GET /api/api/architecture/manifest` beside the real `/api/providers/health` — the doubled segment
+ * was visible only because the search lists paths as declared.
+ */
+@Controller('architecture')
 export class ArchitectureManifestController {
   constructor(
     private readonly modeService: ModeService,

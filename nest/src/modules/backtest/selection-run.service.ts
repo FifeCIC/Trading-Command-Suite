@@ -81,6 +81,7 @@ import { BestRunService, bestProfileKey, type BestRecord } from './best-run.serv
 // #1325 — "could the bot have taken this trade?" Applied AFTER the engine has decided every trade, so it
 // filters a population rather than deciding one.
 import { admitTrades } from './portfolio-admission';
+import { countExitMix, type ExitMix } from './exit-mix';
 // #1282 — the ranker compares closes ACROSS symbols, so a blend of two publishers' price scales would
 // reorder the candidate list. One publisher, chosen and reported.
 import { chooseBarProvider } from './bar-provider';
@@ -228,24 +229,24 @@ export interface SelectionSymbolResult {
    * ⚠️ `eod` IS THE ONE THAT CHANGES HOW A ROW MAY BE READ. It counts positions still open when the
    * series stopped — their P/L is unrealised, and no live event produced it. A total is only a result to
    * the extent that `eod` is small, which is why the SHARE is exposed and not just the verdict.
+   * ⚠️ THE SHAPE LIVES IN `exit-mix.ts` (2026-12-03) so the counter that produces it and the type that
+   * describes it cannot disagree — they were two copies until the admission filter recounted one and
+   * not the other.
    */
-  exitMix: {
-    /** Position reached its target. */
-    tp: number;
-    /** Position was stopped out. */
-    sl: number;
-    /** A tightened stop ended it. */
-    trail: number;
-    /** The bot's own max-hold clock ended it. */
-    time: number;
-    /** The dataset ran out while the position was open — UNREALISED. */
-    eod: number;
-    /** A declared session boundary closed it. */
-    session: number;
-  };
+  exitMix: ExitMix;
   /** Trades the engine produced that the selection did NOT permit, by reason. */
   excludedNotSelected: number;
   excludedBeforeCutoff: number;
+  /**
+   * #1325 — the mix BEFORE the admission filter, kept when `admission: 'portfolio'` reduced the row.
+   *
+   * ⚠️ `exitMix` always describes the population `trades` names. This field is the other side of the
+   * filter, so "how much did admitting the bot's limits change the exits?" is a readable question
+   * rather than one the reader has to reconstruct — and it is why `exitMix` could safely be corrected
+   * without destroying the incumbent's number.
+   * Absent in `independent` mode, where there is only one population.
+   */
+  exitMixPreAdmission?: ExitMix;
   /**
    * The ENGINE's caveats for THIS symbol, verbatim.
    *
@@ -1019,19 +1020,11 @@ export class SelectionRunService {
         const wins = kept.filter((t) => Number(t.pnl) > 0).length;
         /**
          * ⚠️ COUNTED FROM `kept`, the SAME population as `trades`, so the mix always sums to the trade
-         * count a reader sees. A mix over every trade the engine produced would describe a different
-         * sample and quietly disagree with the row it sits in.
+         * count a reader sees. Now via `countExitMix()` (2026-12-03) rather than an inline loop: the
+         * admission filter adds a SECOND population below, and two loops over two populations is how
+         * this row came to report 22 stop-outs against 12 trades.
          */
-        const exitMix = { tp: 0, sl: 0, trail: 0, time: 0, eod: 0, session: 0 };
-        for (const t of kept) {
-          const r = String((t as { exitReason?: unknown }).exitReason ?? '').toUpperCase();
-          if (r === 'TP' || r === 'TARGET') exitMix.tp += 1;
-          else if (r === 'SL') exitMix.sl += 1;
-          else if (r === 'TRAIL') exitMix.trail += 1;
-          else if (r === 'TIME') exitMix.time += 1;
-          else if (r === 'EOD') exitMix.eod += 1;
-          else if (r === 'SESSION') exitMix.session += 1;
-        }
+        const exitMix = countExitMix(kept);
         perSymbol.push({
           symbol: ticker,
           trades: kept.length,
@@ -1140,6 +1133,17 @@ export class SelectionRunService {
       for (const row of perSymbol) {
         const mine = admittedTrades.filter((t) => t.symbol === row.symbol);
         const wins = mine.filter((t) => Number(t.pnl) > 0).length;
+        /**
+         * ⚠️ `exitMix` MUST BE RECOUNTED HERE, OR THE ROW DESCRIBES TWO POPULATIONS (fixed 2026-12-03).
+         * This block reduces `trades` to the admitted set; the mix was left at the pre-admission count,
+         * so a live run printed `trades: 12` beside `exitMix: { sl: 22 }`. Twenty-two stops on twelve
+         * trades is arithmetically impossible and raised nothing.
+         * The pre-admission mix is KEPT under its own name rather than overwritten, because "what the
+         * engine would have done" is the thing the independent arm exists to measure, and deleting it
+         * would hide the size of the filter's effect.
+         */
+        if (row.exitMix) row.exitMixPreAdmission = row.exitMix;
+        row.exitMix = countExitMix(mine);
         row.trades = mine.length;
         row.wins = wins;
         row.winRate = mine.length ? (wins / mine.length) * 100 : 0;

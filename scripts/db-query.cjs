@@ -136,7 +136,18 @@ function flatten(value) {
 
 function printTable(rows, limit) {
   if (!rows.length) {
+    /**
+     * ⚠️ A ZERO-ROW RESULT IS THE MOMENT AN AGENT DECIDES TO BUILD SOMETHING (2026-12-03).
+     * "The table has nothing" is read as "the app cannot answer this", and the next step is a new
+     * endpoint or a bigger script. So the reminder goes here, where the decision is made — not in a
+     * document that is read at a different time. An empty result from the WRONG question looks
+     * exactly like an empty result from a question nobody has answered.
+     */
     console.log('(0 rows)');
+    console.error(
+      '[db-query] 0 rows. Before concluding the app cannot answer this, check it is not already served:\n' +
+        '  node scripts/validate-api-routes.cjs --find <words>   ·   node scripts/tools-index.cjs --find <words>',
+    );
     return;
   }
   const cols = Object.keys(rows[0]);
@@ -232,7 +243,11 @@ function usage() {
   node scripts/db-query.cjs --self-test                 prove the read/write guard can fail
 
 ⚠️ READ-ONLY. INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/CALL/SET and comments are refused.
-⚠️ Reach for an API endpoint first — /api/backtest/results/:runId already answers most trade questions.
+⚠️ LOOK UP FIRST — an endpoint or a tool may already answer this:
+     node scripts/validate-api-routes.cjs --find <what you are asking>   (searches ~695 endpoints by purpose)
+     node scripts/tools-index.cjs --find <capability>                    (searches 223 tools by purpose)
+   Measured 2026-12-03: seven throwaway scripts were written for data
+   GET /api/backtest/results/:runId already returned. Reach for this tool THIRD.
 ⚠️ Run it from the repo root; DATABASE_URL is read from nest/.env, never printed.`);
 }
 

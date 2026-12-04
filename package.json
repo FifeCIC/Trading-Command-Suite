@@ -221,7 +221,8 @@
     "routes:reachability:self-test": "node scripts/validate-route-reachability.cjs --self-test",
     "db:query": "node scripts/db-query.cjs",
     "db:query:self-test": "node scripts/db-query.cjs --self-test",
-    "db:tables": "node scripts/db-query.cjs --tables"
+    "db:tables": "node scripts/db-query.cjs --tables",
+    "api:find": "node scripts/validate-api-routes.cjs --find"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.20",

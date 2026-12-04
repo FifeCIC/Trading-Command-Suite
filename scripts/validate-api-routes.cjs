@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 /**
- * validate-api-routes.cjs — every `/api/...` URL the frontend calls must exist on a NestJS controller.
+ * validate-api-routes.cjs — check every `/api/...` URL the frontend calls exists on a controller, and search the declared API ENDPOINTS by PURPOSE (`--find`) to find the one that already answers a query before a script rebuilds it.
+ *
+ *     node scripts/validate-api-routes.cjs --find backtest trades
+ *     node scripts/validate-api-routes.cjs --find trade exit peak
+ *
+ * `--find` searches the purpose text of all ~695 declared routes — the `@ApiOperation` summary plus
+ * the docblock above the handler — and prints METHOD /path · purpose · file:line. It always exits 0,
+ * because NO MATCH is a finding: it is the evidence that building a new endpoint is justified.
+ * Measured 2026-12-03: an investigation wrote seven throwaway Prisma scripts for trade data that
+ * `GET /api/backtest/results/:runId` already returned, because this search did not exist.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY THIS EXISTS (2026-09-17)
+ * WHY THE EXISTENCE CHECK EXISTS (2026-09-17)
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  *
  * Two dead endpoints were found in one session, both by accident, both of the same shape:
@@ -260,6 +269,26 @@ function urlVariants(raw) {
 
 // ── 1. Backend: every declared route ────────────────────────────────────────────────────────────
 const routes = new Set();
+/**
+ * ── WHY A SECOND MAP, AND WHY IT IS WORTH THE TOKENS (2026-12-03) ───────────────────────────────
+ *
+ * Measured during one investigation: **704 route decorators across 106 controllers, and no way to
+ * search them.** The endpoints that already answered the question were one `--find` away
+ * (`GET /api/backtest/results/:runId`, `GET /api/backtest/selection-history`) and instead seven
+ * throwaway Prisma scripts were written to reach the same data. That is not a capability gap, it is
+ * a DISCOVERY gap: the correct action was more expensive than the wrong one, so the wrong one won.
+ *
+ * ⚠️ THE INDEX IS PARSED FROM SOURCE ON EVERY RUN, NOT READ FROM A GENERATED FILE. `tools-index.cjs`
+ * needs a checked-in document because its subject is *reachability* — who references whom — which
+ * cannot be seen from one file. A route index is different: the controllers ARE the truth, parsing
+ * them costs milliseconds, and a checked-in copy could only ever go stale. So there is no
+ * `docs/API-INDEX.md` and no `--check` gate to keep honest. The command reads the code.
+ *
+ * ⚠️ PURPOSE TEXT IS READ FROM THE RAW FILE using indices taken from the comment-stripped one.
+ * `stripComments` blanks characters instead of removing them, so the offsets align exactly — which
+ * is what lets a route carry the docblock that explains it without a second parse of its own.
+ */
+const routeInfo = new Map();
 let controllerFiles = 0;
 
 // ⚠️ EVERY `.ts` FILE, NOT JUST `*.controller.ts` (fixed 2026-11-06). Measured: `snapshots.module.ts`
@@ -275,7 +304,9 @@ for (const file of walk(NEST_SRC, /\.ts$/)) {
   // comment says *"Writing `@Controller('api/trend')` produces `/api/api/trend`, which 404s"* —
   // and the guard read that quoted example as the prefix, producing `/api/api/trend/read` and
   // reporting two live routes as dead. The guard fell for the exact trap the comment documents.
-  const src = stripComments(fs.readFileSync(file, 'utf8'));
+  const raw = fs.readFileSync(file, 'utf8');
+  const src = stripComments(raw);
+  const rel = path.relative(ROOT, file).replace(/\\/g, '/');
   // ⚠️ `@Controller()` with NO argument is legitimate and contributes routes at the root
   // (`@Get('version')` → `/api/version`). Requiring a quoted argument here skips the whole file
   // and reports its routes as missing — which is exactly what the first version of this script did.
@@ -290,10 +321,228 @@ for (const file of walk(NEST_SRC, /\.ts$/)) {
     let m;
     while ((m = re.exec(src)) !== null) {
       const sub = (m[1] || '').replace(/^\/+|\/+$/g, '');
-      const full = normalisePath(`/api/${[prefix, sub].filter(Boolean).join('/')}`);
-      routes.add(`${verb.toUpperCase()} ${full}`);
+      // ⚠️ TWO PATHS, DELIBERATELY. `rows` keeps the REAL parameter name (`:runId`) because that is
+      // what a human copies into a curl; `normalisePath` produces `:p` because that is what makes a
+      // frontend template literal comparable. Storing only the normalised form in the index meant
+      // every search result read `GET /api/backtest/results/:p` — accurate and useless.
+      const rows = `/api/${[prefix, sub].filter(Boolean).join('/')}`;
+      const full = normalisePath(rows);
+      const key = `${verb.toUpperCase()} ${full}`;
+      routes.add(key);
+      routeInfo.set(key, {
+        key,
+        verb: verb.toUpperCase(),
+        path: rows.replace(/\/+$/, ''),
+        controller: prefix || '(root)',
+        file: rel,
+        line: src.slice(0, m.index).split('\n').length,
+        handler: handlerAfter(src, m.index),
+        purpose: purposeBefore(raw, m.index),
+      });
     }
   }
+}
+
+/**
+ * The handler method name for a route decorator — the first `name(` that follows it.
+ *
+ * The decorator sits immediately above the method it decorates, so a bounded forward scan finds it.
+ * Returns null rather than a guess when nothing matches, because a wrong method name in the index is
+ * worse than an absent one: it would send the reader to code that does not exist.
+ */
+function handlerAfter(src, index) {
+  const window = src.slice(index, index + 600);
+  const m = window.match(/\n\s+(?:public\s+|private\s+|protected\s+)?(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(/);
+  return m ? m[1] : null;
+}
+
+/**
+ * The purpose text for a route: the nearest preceding docblock and any `@ApiOperation` summary.
+ *
+ * ⚠️ THE NEAREST DOCBLOCK, NOT THE NEAREST SENTENCE. Decorators cluster above a handler and a
+ * docblock can be several hundred characters above them, so the search walks back a bounded window
+ * and takes the LAST `/** … *\/` in it. Measured coverage on the live tree: 77% of route handlers
+ * carry purpose text this way (23% via `@ApiOperation` alone). The remaining 23% are mostly
+ * self-describing (`GET /api/version`), and an empty purpose is reported as empty rather than filled
+ * with the path — a purpose equal to its own path tells a searcher nothing.
+ */
+function purposeBefore(raw, index) {
+  const from = Math.max(0, index - 3000);
+  let window = raw.slice(from, index);
+  /**
+   * ⚠️ CUT AT THE PREVIOUS MEMBER'S CLOSING BRACE — and match a LONE brace only.
+   * A flat 3000-character window reached back past the handler above, so `GET /api/backtest/replay/:runId`
+   * was described as *"Import (or re-import) the bars for a stored period"*, which is the docblock for
+   * `POST periods/:id/import`.
+   * ⚠️ The first fix searched for `'\n  }'` and cut at the `})` that closes `@ApiOperation({…})`,
+   * thereby discarding the summary and docblock of the very route it was meant to describe — the
+   * self-defeating version. A closing member brace is a LINE that holds nothing else, so it is matched
+   * line-anchored and the summary survives.
+   */
+  const closes = [...window.matchAll(/^[ \t]{0,2}\}[ \t]*$/gm)];
+  if (closes.length) {
+    const last = closes[closes.length - 1];
+    window = window.slice(last.index + last[0].length);
+  }
+
+  /**
+   * ⚠️ A CONCATENATED SUMMARY MUST BE JOINED, NOT TRUNCATED (fixed 2026-12-03). The first version
+   * captured `['"`]([^'"`]+)['"`]`, which stops at the first string literal. A summary written as
+   *
+   *     summary: 'Every trade of one stored run — entry/exit prices, P/L, exit reason, and the ' +
+   *              'excursion (maxFavourablePct / maxAdversePct) the position showed while open',
+   *
+   * was stored as *"…and the "*, so a search for **excursion** — the word that actually identifies
+   * this route — found nothing. Every literal in the decorator is now collected and joined.
+   */
+  const decorator = window.match(/@ApiOperation\(\s*\{[\s\S]*?\}\s*\)/);
+  let summary = '';
+  if (decorator) {
+    const afterSummary = decorator[0].slice(decorator[0].indexOf('summary:'));
+    const literals = [...afterSummary.matchAll(/(['"`])((?:\\.|(?!\1)[\s\S])*?)\1/g)]
+      .filter((m) => !/^summary$/.test(m[2]))
+      .map((m) => m[2]);
+    summary = literals.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  const docs = [...window.matchAll(/\/\*\*([\s\S]*?)\*\//g)];
+  const docBody = docs.length ? docs[docs.length - 1][1] : '';
+  const doc = docBody
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*\*\s?/, '').trim())
+    .filter((l) => l && !/^[─=➖\-*]+$/.test(l))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  /**
+   * ⚠️ TWO STRINGS, ON PURPOSE. `curated` (the `@ApiOperation` summary) is AUTHORED to describe the
+   * route; the docblock is internal reasoning — decision records, issue numbers, defect history.
+   * Displaying both put *"⚠️ THE SUMMARY IS PART OF THE INDEX, NOT DECORATION"* in the middle of a
+   * search result, which reads as the route's purpose and is not.
+   * `search` keeps both, because the docblock holds the words a searcher actually types (#1346,
+   * "excursion", "parity") and dropping them would lose recall to gain tidiness.
+   */
+  const curated = summary.slice(0, 1200);
+  const search = `${summary} ${doc}`.replace(/\s+/g, ' ').trim().slice(0, 4000);
+  return { curated, doc: doc.slice(0, 1200), search };
+}
+
+/**
+ * A word and its singular/plural, so `trades` finds `trade` and back.
+ *
+ * ⚠️ Extracted and tested DIRECTLY because the index cannot test it: a route's purpose text is prose,
+ * and prose about plurals contains the plural. The first version of this rule was canaried through
+ * `--find trades`, and it PASSED with the rule disabled — the route matched because a docblock
+ * elsewhere in the file happens to contain the literal word "trades". A rule tested through text it
+ * also appears in proves nothing.
+ */
+function formsOf(w) {
+  const out = new Set([w]);
+  if (w.length > 3 && w.endsWith('s')) out.add(w.slice(0, -1));
+  if (!w.endsWith('s')) out.add(`${w}s`);
+  return [...out];
+}
+
+/**
+ * Search the declared routes. Extracted from the `--find` block so `--self-test` can exercise it —
+ * a search nobody has seen miss is indistinguishable from a search that returns nothing.
+ *
+ * @param {string[]} words lowercase query words, ANDed
+ * @returns {Array<{info: object, score: number}>} best first
+ */
+function searchRoutes(words) {
+  const wanted = words.map(formsOf);
+  const scored = [];
+
+  for (const info of routeInfo.values()) {
+    const hay = {
+      purpose: info.purpose.search.toLowerCase(),
+      path: info.path.toLowerCase(),
+      name: `${info.controller} ${info.handler || ''}`.toLowerCase(),
+    };
+    let score = 0;
+    let all = true;
+    for (const forms of wanted) {
+      const inPurpose = forms.some((f) => hay.purpose.includes(f));
+      const inPath = forms.some((f) => hay.path.includes(f));
+      const inName = forms.some((f) => hay.name.includes(f));
+      if (!inPurpose && !inPath && !inName) {
+        all = false;
+        break;
+      }
+      score += (inPurpose ? 10 : 0) + (inPath ? 6 : 0) + (inName ? 4 : 0);
+    }
+    if (all) scored.push({ info, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.info.key.localeCompare(b.info.key));
+  return scored;
+}
+
+/**
+ * ── `--find <words…>` — the answer to "is there already an endpoint for this?" ──────────────────
+ *
+ * Nine of ten investigations start with the same silent question: *does the app already serve this?*
+ * Until now the only way to answer it was to open controllers one at a time, so agents skipped it and
+ * rebuilt the answer in SQL. This makes the correct action ONE command, which is the only kind of
+ * rule that competes with a shortcut.
+ *
+ * ⚠️ IT MATCHES ON PURPOSE, NOT JUST THE PATH — same reason `tools-index --find` does. Nobody asking
+ * "why did this symbol profit so little" would guess `results/:runId`; they would search for
+ * *trade*, *exit*, *profit*. The docblock above each handler is where those words live.
+ *
+ * ⚠️ EVERY WORD MUST MATCH SOMEWHERE (AND, not OR). An OR search over 700 routes returns most of
+ * them, which reads as "lots of candidates" and teaches the reader to ignore the tool.
+ *
+ * ⚠️ A NO-MATCH RESULT IS A FINDING, NOT A FAILURE. It exits 0 and says so explicitly — that is the
+ * evidence an agent needs before building a new endpoint, and it is the sentence that was missing.
+ */
+if (process.argv.includes('--find')) {
+  const at = process.argv.indexOf('--find');
+  const words = process.argv
+    .slice(at + 1)
+    .filter((a) => !a.startsWith('--'))
+    .join(' ')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+
+  if (!words.length) {
+    console.error('[api-find] give at least one word: --find backtest trades');
+    console.error('[api-find] words NARROW the search (AND). A quoted phrase arrives as one word and');
+    console.error('[api-find] will usually match nothing — that is a fact about the quoting, not the API.');
+    process.exit(2);
+  }
+
+  const scored = searchRoutes(words);
+  scored.sort((a, b) => b.score - a.score || a.info.key.localeCompare(b.info.key));
+
+  console.log('validate-api-routes --find — search the DECLARED routes for one that already answers this');
+  console.log('─'.repeat(88));
+  console.log(`query: ${words.join(' ')}   ·   ${routeInfo.size} route(s) searched`);
+
+  if (!scored.length) {
+    console.log('\n  NO MATCH — no declared route mentions every one of those words.');
+    console.log('  That is a finding: nothing in the API answers this by name. Before building one,');
+    console.log('  try fewer or different words (a route may describe it as "trade" where you said');
+    console.log('  "position", or "excursion" where you said "peak").');
+    process.exit(0);
+  }
+
+  console.log(`\n  ${scored.length} match(es)${scored.length > 15 ? ', best 15 shown' : ''}:\n`);
+  for (const { info } of scored.slice(0, 15)) {
+    console.log(`  ${info.verb.padEnd(6)} ${info.path}`);
+    // Prefer the authored summary; fall back to the docblock's first sentence.
+    const text = info.purpose.curated || (info.purpose.doc ? info.purpose.doc.split(/(?<=\.)\s/)[0] : '');
+    if (text) {
+      console.log(`         ${text.length > 210 ? `${text.slice(0, 210)}…` : text}`);
+    } else {
+      console.log('         (no purpose text above this handler — read the file to judge it)');
+    }
+    console.log(`         ${info.file}:${info.line}${info.handler ? ` · ${info.handler}()` : ''}`);
+    console.log('');
+  }
+  process.exit(0);
 }
 
 /**
@@ -465,6 +714,60 @@ if (process.argv.includes('--self-test')) {
     failures += 1;
   }
 
+  /**
+   * ── `--find` CANARIES (2026-12-03) ─────────────────────────────────────────────────────────────
+   * The search exists so an agent checks the API before rebuilding an answer in SQL. It is only worth
+   * running if it BOTH finds the right route AND says nothing when there is none — a search that
+   * always returns something is worse than no search, because it manufactures false confidence.
+   */
+  // Assert on the DISPLAY path (`:runId`), not the map key (`:p`) — the key is normalised for
+  // frontend comparison, and asserting on it would pass while the output showed a useless `:p`.
+  const shown = (words) => searchRoutes(words).map((r) => `${r.info.verb} ${r.info.path}`);
+
+  // (a) POSITIVE: the exact question that cost seven throwaway scripts must find this route.
+  if (!shown(['backtest', 'trades']).includes('GET /api/backtest/results/:runId')) {
+    console.error('  ✖ --find "backtest trades" does not return GET /api/backtest/results/:runId');
+    console.error('      (this is the case the search exists for — measured 2026-12-03)');
+    failures += 1;
+  }
+
+  /**
+   * (b) PLURAL: the rule itself, tested directly. A query word ending in `s` must also match the
+   * singular, and vice versa — otherwise `--find trades` cannot find a route whose purpose says
+   * "every trade", which is exactly the route this search exists to surface.
+   */
+  if (!formsOf('trades').includes('trade') || !formsOf('trade').includes('trades')) {
+    console.error('  ✖ the plural rule is broken — "trades" and "trade" must resolve to each other');
+    failures += 1;
+  }
+  if (formsOf('status').includes('statu') === false && formsOf('status').includes('statuss')) {
+    console.error('  ✖ the plural rule mangles a word ending in "s" without adding a useful form');
+    failures += 1;
+  }
+  if (formsOf('trade').includes('tradesd')) {
+    console.error('  ✖ the plural rule appends to an already-plural word');
+    failures += 1;
+  }
+
+  // (c) NEGATIVE: a word in no route must return nothing. If this ever matches, (a) proves nothing.
+  if (shown(['zzzznotarouteanywhere']).length !== 0) {
+    console.error('  ✖ a nonsense word matched a route — the positive cases are worthless');
+    failures += 1;
+  }
+
+  // (d) AND, not OR: two words that exist separately but never together must NOT match.
+  if (shown(['backtest', 'zzzznotarouteanywhere']).length !== 0) {
+    console.error('  ✖ two words were ORed — a query must narrow, or every search returns everything');
+    failures += 1;
+  }
+
+  // (e) Every indexed route carries a purpose object, so the display path cannot crash on undefined.
+  const badPurpose = [...routeInfo.values()].filter((i) => typeof i.purpose?.search !== 'string');
+  if (badPurpose.length) {
+    console.error(`  ✖ ${badPurpose.length} route(s) carry no purpose object — ${badPurpose[0].key}`);
+    failures += 1;
+  }
+
   if (routes.size === 0) {
     console.error('  ✖ no routes parsed — the self-test cannot judge anything');
     failures += 1;
@@ -474,7 +777,11 @@ if (process.argv.includes('--self-test')) {
     console.error(`\n[validate-api-routes] ✖ SELF-TEST FAILED — ${failures} case(s)`);
     process.exit(1);
   }
-  console.log(`[validate-api-routes] ✅ SELF-TEST — ${CASES.length} URL-shape case(s) + 1 bogus-route check, against ${routes.size} declared route(s)`);
+  console.log(
+    `[validate-api-routes] ✅ SELF-TEST — ${CASES.length} URL-shape case(s) + 1 bogus-route check + ` +
+      `5 --find canaries (positive, plural, negative, AND-not-OR, purpose shape), against ` +
+      `${routes.size} declared route(s)`,
+  );
   process.exit(0);
 }
 

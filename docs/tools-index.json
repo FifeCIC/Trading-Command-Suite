@@ -1252,7 +1252,7 @@
       "name": "validate-api-routes.cjs",
       "where": "repo",
       "category": "validator",
-      "purpose": "every `/api/...` URL the frontend calls must exist on a NestJS controller.",
+      "purpose": "check every `/api/...` URL the frontend calls exists on a controller, and search the declared API ENDPOINTS by PURPOSE (`--find`) to find the one that already answers a query before a script rebuilds it.",
       "selfTest": true,
       "reaches": [
         "prebuild",

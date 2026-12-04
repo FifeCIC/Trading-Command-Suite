@@ -159,7 +159,7 @@ buried ability `development-philosophy` §7 warns about.
 | `why-unregistered.cjs` | repo | tool | yes | npm | is an unregistered directive a DUPLICATE, a RETIREMENT, or a FAULT? (#1169) |
 | `validate-ab-inputs.cjs` | nest | validator | — | prebuild, npm | THE A/B RUNNER MAY NOT INVENT ITS INPUTS (#929). |
 | `validate-agent-docs.cjs` | repo | validator | — | prebuild, npm | the documentation-integrity gate |
-| `validate-api-routes.cjs` | repo | validator | yes | prebuild, npm | every `/api/...` URL the frontend calls must exist on a NestJS controller. |
+| `validate-api-routes.cjs` | repo | validator | yes | prebuild, npm | check every `/api/...` URL the frontend calls exists on a controller, and search the declared API ENDPOINTS by PURPOSE (`--find`) to find the one that already answers a query before a script rebuilds it. |
 | `validate-arch-card-shapes.cjs` | repo | validator | yes | prebuild | a `*_CARDS` export must contain CARD OBJECTS, not prose. |
 | `validate-arch-surfaces.cjs` | repo | validator | yes | prebuild, npm | the two architecture surfaces must AGREE on the facts that are |
 | `validate-architecture-docs.cjs` | repo | validator | yes | npm | does the CHIPBOARD still agree with the page it was generated from? |

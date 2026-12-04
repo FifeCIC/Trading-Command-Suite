@@ -9,6 +9,7 @@ import {
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BacktestService } from './backtest.service';
 import { stopSweep } from './score-maths';
+import { summariseRun } from './run-summary';
 import { BacktestPeriodService } from './backtest-period.service';
 import type { CreatePeriodInput } from './backtest-period.service';
 import { buildSettingsInventory } from './settings-inventory';
@@ -372,6 +373,19 @@ export class BacktestController {
     }
   }
 
+  /**
+   * ⚠️ THE SUMMARY IS PART OF THE INDEX, NOT DECORATION (2026-12-03). This route returns every trade
+   * of a stored run with its `maxFavourablePct` / `maxAdversePct` / `exitReason` / `barsHeld`, and
+   * nothing above it said so: the docblock below is about the 404 contract, and a search for
+   * *"backtest trades"* therefore did not return it. Measured cost of that omission: seven throwaway
+   * Prisma scripts were written to reach data this handler already returns.
+   * `validate-api-routes.cjs --find` reads this line, so the sentence is functional.
+   */
+  @ApiOperation({
+    summary:
+      'Every trade of one stored run — entry/exit prices and instants, P/L, exit reason, and the ' +
+      'excursion (maxFavourablePct worst-case maxAdversePct) the position showed while open',
+  })
   @Get('results/:runId')
   async getResult(@Param('runId') runId: string) {
     const result = await this.backtestService.getResult(runId);
@@ -394,6 +408,30 @@ export class BacktestController {
      */
     if (!result) throw new NotFoundException(`no stored backtest run "${runId}"`);
     return result;
+  }
+
+  /**
+   * ── THE SAME RUN, 95% SMALLER (2026-12-03) ─────────────────────────────────────────────────────
+   * Measured on `52e77b84` (63 trades): the full payload is **70.0 KB**, of which `scoreSeries` is
+   * 43.6 KB and `trades` 21.6 KB, while `tradeTotals` — which already carries wins, average P/L, the
+   * excursion and the per-exit breakdown — is **0.9 KB**. A summary therefore costs 3.4 KB.
+   *
+   * ⚠️ A SEPARATE ROUTE, NOT `?summary=1`, because a flag that changes a response's shape is invisible
+   * in a URL and in a cached call. The path says which payload you get.
+   * ⚠️ It is DERIVED from the full result (`summariseRun` deletes keys), so the two can never disagree
+   * about a number — the failure mode of computing totals twice.
+   */
+  @ApiOperation({
+    summary:
+      'One stored run WITHOUT its per-bar score series or per-trade rows — totals, tradeTotals ' +
+      '(wins, average P/L, excursion, per-exit breakdown), caveats and the omitted row counts. ' +
+      'About 95% smaller than results/:runId',
+  })
+  @Get('run-summary/:runId')
+  async getRunSummary(@Param('runId') runId: string) {
+    const result = await this.backtestService.getResult(runId);
+    if (!result) throw new NotFoundException(`no stored backtest run "${runId}"`);
+    return summariseRun(result as unknown as Record<string, unknown>);
   }
 
   /**
