@@ -255,6 +255,49 @@ const money = (n) =>
     : Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
+ * #1365 — a stored row's trades, and whether they can be trusted to describe it.
+ *
+ * Renders NOTHING when the two populations agree, or when the split is unavailable — this page's
+ * standing complaint is volume, so agreement is silent. It speaks only when a reader would otherwise
+ * draw a wrong conclusion:
+ *   · `unstamped` — the run predates the stamp columns (`selectionKept` / `admissionStatus`), so its
+ *     trades are the engine's and neither filter's verdict was recorded. Not an error: history.
+ *   · a count mismatch — the stored rows are not this row's population.
+ *
+ * ⚠️ A `<span>`, not a new `<td>`: a cell without a header shifts every value left and reads as a
+ * wrong number rather than a broken table (asserted by the column-count test).
+ */
+function StoredTruth({ row }) {
+  const stored = row?.stored;
+  if (!stored) return null;
+
+  if (stored.unstamped > 0) {
+    return (
+      <span
+        className="mvp-history-run mvp-history-run--none"
+        title={`${stored.unstamped} of this run's stored trade(s) predate the filter stamps, so they hold the engine's population and cannot be checked against this row. Re-run the test to stamp it.`}
+      >
+        unstamped
+      </span>
+    );
+  }
+
+  const reported = Number(row?.totals?.trades ?? 0);
+  if (stored.keptTrades !== reported) {
+    return (
+      <span
+        className="mvp-history-tag"
+        title={`The stored trades say ${stored.keptTrades} survived the selection filter, but this row reports ${reported}. The stored rows do not describe this population.`}
+      >
+        stored ≠ reported
+      </span>
+    );
+  }
+
+  return null;
+}
+
+/**
  * "Previous tests on this profile" — the stored runs of the SAME test, newest first.
  *
  * ⚠️ The current run(s) are filtered out: the store keeps the run just made, and the question is what
@@ -397,6 +440,8 @@ export function SelectionHistory({
                         </td>
                         <td className={`mvp-num ${netPnl > 0 ? 'mvp-pos' : netPnl < 0 ? 'mvp-neg' : ''}`}>
                           {money(row.totals?.netPnl)}
+                          {/* #1365 — silent when the stored trades agree with this row. See StoredTruth. */}
+                          <StoredTruth row={row} />
                         </td>
                       </tr>
                     );

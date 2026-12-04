@@ -651,6 +651,17 @@ export interface TradeRecord {
   barsHeld?: number;
   /** TRUE when the hold crossed a hole in the bar series > 1h — the bracket was unmonitored across it. */
   spansGap?: boolean;
+  /**
+   * ── #1365 — WHICH FILTERS ADMITTED THIS TRADE ─────────────────────────────────────────────────
+   * Written by a selection run: `selectionKept` is the day/cutoff filter's verdict, `admissionStatus`
+   * the bot-viability filter's (`admitted` / `cap` / `cooldown`).
+   *
+   * ⚠️ `null` = NOT EVALUATED, and it is the value on every plain `/api/backtest/run` and on every run
+   * stored before 2026-12-04. It is NOT "dropped" — a reader that maps null to false would report every
+   * historical run as entirely filtered out.
+   */
+  selectionKept?: boolean | null;
+  admissionStatus?: 'admitted' | 'cap' | 'cooldown' | null;
 }
 
 export interface EntrySignal {
@@ -4540,6 +4551,20 @@ export class BacktestService {
         maxFavourablePct: t.maxFavourablePct ?? null,
         barsHeld: t.barsHeld ?? null,
         spansGap: t.spansGap ?? null,
+        /**
+         * ── #1365 — WHICH FILTERS ADMITTED THIS TRADE, ON THE READ PATH ─────────────────────────
+         * The columns are written by a selection run and were read by NOTHING, so the stamps existed
+         * and changed no answer — the "buried ability" shape this repo keeps paying for. Now any reader
+         * of a stored run can see, per trade, whether the day/cutoff filter kept it and whether the
+         * bot could have taken it.
+         *
+         * ⚠️ `undefined` (absent), NOT `null`, for "the columns do not exist on this row's era"? No —
+         * both are `null` from Prisma and `null` is the honest value: NOT EVALUATED. A plain `/run`
+         * never applies either filter, so its trades are neither kept nor admitted — they are simply
+         * unjudged. Consumers must treat null as unknown, never as "dropped".
+         */
+        selectionKept: t.selectionKept ?? null,
+        admissionStatus: t.admissionStatus ?? null,
       })) || [],
       execution: {
         slippage: Number(run.slippage ?? 0.01),

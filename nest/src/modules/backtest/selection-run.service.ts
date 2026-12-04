@@ -82,6 +82,7 @@ import { BestRunService, bestProfileKey, type BestRecord } from './best-run.serv
 // filters a population rather than deciding one.
 import { admitTrades } from './portfolio-admission';
 import { countExitMix, type ExitMix } from './exit-mix';
+import { buildStampPlan, duplicateEntries } from './trade-stamps';
 // #1282 — the ranker compares closes ACROSS symbols, so a blend of two publishers' price scales would
 // reorder the candidate list. One publisher, chosen and reported.
 import { chooseBarProvider } from './bar-provider';
@@ -305,6 +306,26 @@ export interface SelectionSymbolDetail {
   };
 }
 
+/**
+ * #1365 — what a selection's STORED trades say, from the stamp columns.
+ *
+ * Every count is a population the same run reports separately: `engineTrades` is what the engine
+ * produced and persisted, `keptTrades` what the day/cutoff selection allowed, `admittedTrades` what the
+ * bot could actually have taken. The P&L pair beside each subset is split realised vs `EOD` marked,
+ * because an EOD trade's money never closed (#1345).
+ */
+export interface StoredTotals {
+  engineTrades: number;
+  keptTrades: number;
+  admittedTrades: number;
+  keptRealisedPnl: number;
+  keptMarkedPnl: number;
+  admittedRealisedPnl: number;
+  admittedMarkedPnl: number;
+  /** Trades written before the stamp columns existed — NULL is "not evaluated", never "dropped". */
+  unstamped: number;
+}
+
 export interface SelectionRunResult {
   datasetName: string;
   protocolId: string;
@@ -381,6 +402,14 @@ export interface SelectionRunResult {
    * which of the two they are looking at.
    */
   admission: SelectionAdmission | null;
+  /**
+   * #1365 — what was written onto the STORED trades so a stored selection can be reopened.
+   *
+   * ⚠️ `runsStamped: 0` IS NOT "NOTHING TO DO". It means the stored rows still hold the engine's
+   * population, so this row's numbers cannot be reproduced from the database — and an `error` says why.
+   * Read it before trusting a stored run's trade list.
+   */
+  stamps: { runsStamped: number; updates: number; skippedDuplicateEntries: string[]; error?: string };
   /**
    * What this population could not reproduce in the live account — counted, not re-decided. `note:
    * null` means every exit maps exactly. See `summariseExitDivergence()`.
@@ -477,6 +506,61 @@ export class SelectionRunService {
     private readonly backtest: BacktestService,
     private readonly bestRun: BestRunService,
   ) {}
+
+  /**
+   * #1365 — write each stored trade's filter verdict, so a stored selection can be reopened.
+   *
+   * `entryDate` is the key because `createMany()` returns a count, not ids (see `trade-stamps.ts`).
+   * A run whose entries are not unique cannot be keyed that way, so it is SKIPPED and reported rather
+   * than stamped with another trade's verdict.
+   */
+  private async stampFilters(
+    inputs: Array<{ symbol: string; runId: string; allTrades: Array<{ entryDate: string }>; kept: Array<{ entryDate: string }> }>,
+    refusals: Array<{ symbol: string; entryDate: string; code: 'cap' | 'cooldown' }>,
+    mode: 'independent' | 'portfolio',
+  ): Promise<{ runsStamped: number; updates: number; skippedDuplicateEntries: string[]; error?: string }> {
+    const skippedDuplicateEntries: string[] = [];
+    let runsStamped = 0;
+    let updates = 0;
+    try {
+      for (const input of inputs) {
+        const dupes = duplicateEntries(input.allTrades);
+        if (dupes.length) {
+          // Reported, never guessed: two trades share a key, so either verdict would be applied to both.
+          skippedDuplicateEntries.push(`${input.symbol} ${dupes.slice(0, 3).join(', ')}`);
+          continue;
+        }
+        const plan = buildStampPlan({
+          allTrades: input.allTrades,
+          kept: input.kept,
+          refused: refusals.filter((r) => r.symbol === input.symbol),
+          mode,
+        });
+        for (const step of plan) {
+          await this.prisma.backtestTrade.updateMany({
+            where: {
+              runId: input.runId,
+              ...(step.entryDates ? { entryDate: { in: step.entryDates.map((d) => new Date(d)) } } : {}),
+            },
+            data: {
+              ...(step.selectionKept === undefined ? {} : { selectionKept: step.selectionKept === 1 }),
+              ...(step.admissionStatus === undefined ? {} : { admissionStatus: step.admissionStatus }),
+            },
+          });
+          updates += 1;
+        }
+        runsStamped += 1;
+      }
+      return { runsStamped, updates, skippedDuplicateEntries };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Filter stamps NOT written for this run — ${message}. The response is unaffected; the stored ` +
+          'trades still describe the engine population (#1365).',
+      );
+      return { runsStamped, updates, skippedDuplicateEntries, error: message };
+    }
+  }
 
   /** The protocol's own declared direction, or null when it cannot be read (reported, not guessed). */
   private async protocolDirection(protocolId: string): Promise<string | null> {
@@ -974,6 +1058,17 @@ export class SelectionRunService {
 
     const perSymbol: SelectionSymbolResult[] = [];
     const keptTrades: Array<Record<string, unknown>> = [];
+    /**
+     * #1365 — what each run's stored trades need stamped, collected here and APPLIED once both filters
+     * have decided (the admission filter runs after this loop). Without it a stored selection reports
+     * one population and its rows hold another.
+     */
+    const stampInputs: Array<{
+      symbol: string;
+      runId: string;
+      allTrades: Array<{ entryDate: string }>;
+      kept: Array<{ entryDate: string }>;
+    }> = [];
     /** #1328 — the per-symbol runs THIS test created, so the group can be stamped onto them. */
     const runIds: string[] = [];
     let engineTradesOutsideSelection = 0;
@@ -1012,6 +1107,15 @@ export class SelectionRunService {
         if (storedRunId.persisted && storedRunId.id) runIds.push(storedRunId.id);
         const { kept, dropped } = applySelection(tagged, days, cutoffUtc);
         const keptSet = new Set(kept);
+        if (storedRunId.persisted && storedRunId.id) {
+          // #1365 — recorded now, stamped after admission has also decided (see `stampFilters`).
+          stampInputs.push({
+            symbol: ticker,
+            runId: storedRunId.id,
+            allTrades: tagged.map((t) => ({ entryDate: String(t.entryDate ?? '') })),
+            kept: kept.map((t) => ({ entryDate: String(t.entryDate ?? '') })),
+          });
+        }
         const notSelected = dropped.filter((d) => d.code === 'not-selected').length;
         const beforeCutoff = dropped.filter((d) => d.code === 'before-cutoff').length;
         engineTradesOutsideSelection += dropped.length;
@@ -1077,6 +1181,11 @@ export class SelectionRunService {
     const admissionMode = request.admission === 'portfolio' ? 'portfolio' : 'independent';
     let admittedTrades: Array<Record<string, unknown>> = keptTrades;
     let admission: SelectionAdmission | null = null;
+    /**
+     * #1365 — the FULL refusal list. `admission.refused` is capped at 50 for the response, so it cannot
+     * be used to stamp every row: a run with 120 refusals would leave 70 trades stamped `admitted`.
+     */
+    let refusalList: Array<{ symbol: string; entryDate: string; code: 'cap' | 'cooldown' }> = [];
     if (admissionMode === 'portfolio') {
       // Each trade carries its own instants so the filter never re-parses a date per comparison.
       const timed = keptTrades.map((t) => ({
@@ -1093,6 +1202,11 @@ export class SelectionRunService {
         cooldownMinutes: num(bot?.cooldownMinutes ?? null),
       });
       admittedTrades = result.admitted.map((x) => x.raw);
+      refusalList = result.refused.map((r) => ({
+        symbol: String(r.trade.symbol ?? ''),
+        entryDate: String(r.trade.entryDate ?? ''),
+        code: r.code,
+      }));
       admission = {
         mode: 'portfolio',
         applied: result.applied,
@@ -1148,10 +1262,22 @@ export class SelectionRunService {
         row.wins = wins;
         row.winRate = mine.length ? (wins / mine.length) * 100 : 0;
         row.netPnl = mine.reduce((a, t) => a + Number(t.pnl ?? 0), 0);
-        const refusedHere = admission!.refused.filter((r) => r.symbol === row.symbol).length;
+        const refusedHere = refusalList.filter((r) => r.symbol === row.symbol).length;
         if (refusedHere) row.refusedByAdmission = refusedHere;
       }
     }
+
+    /**
+     * ── #1365 — STAMP THE STORED TRADES WITH WHAT ADMITTED THEM ───────────────────────────────────
+     * Runs AFTER both filters have decided, because the admission filter runs after the per-symbol loop
+     * and a trade's status depends on both.
+     *
+     * ⚠️ A STAMPING FAILURE MUST NOT FAIL THE RUN. The run produced real numbers and the response is
+     * correct with or without this; bookkeeping beside a result is not allowed to destroy it — the same
+     * rule `BestRunService.consider()` follows. It is reported instead, so a silent stamping outage
+     * cannot make the stored rows look like the engine's population again.
+     */
+    const stamps = await this.stampFilters(stampInputs, refusalList, admissionMode);
 
     /**
      * ── THE TEST, AS A NAMED GROUP (#1328) ────────────────────────────────────────────────────────
@@ -1481,6 +1607,13 @@ export class SelectionRunService {
       selectionRun: stored,
       admission,
       /**
+       * #1365 — what was written onto the stored trades, so a reader can tell whether the stored rows
+       * can be trusted to describe THIS row's population. `runsStamped: 0` or an `error` means they
+       * still describe the engine's, and the selection's numbers are not reproducible from the
+       * database. Reported rather than omitted: an absent field would read as "nothing to stamp".
+       */
+      stamps,
+      /**
        * ── WHAT THIS POPULATION COULD NOT REPRODUCE LIVE (2026-11-23) ──
        * The same aggregate the single-symbol run reports, over the ADMITTED trades — i.e. exactly the
        * population `totals` and `perSymbol` describe, so the count cannot disagree with the tile beside
@@ -1592,6 +1725,62 @@ export class SelectionRunService {
       runsBySelection.set(run.selectionId, list);
     }
 
+    /**
+     * ── #1365 — WHAT THE STORED TRADES NOW SAY, BESIDE WHAT THE ROW REPORTED ───────────────────────
+     * Before the stamp columns existed, a stored selection reporting 15 trades had runs holding 125 and
+     * nothing could tell them apart. These are the figures that make the two comparable, and they are
+     * the answer to the acceptance sentence: *"read its reported `trades`, then count the trades
+     * reachable from its runs — the two agree, or the stored read says plainly why they cannot."*
+     *
+     * ⚠️ `unstamped > 0` IS REPORTED, NOT HIDDEN. Runs stored before 2026-12-04 carry NULL in both
+     * columns because nothing evaluated the filters for them. Reading NULL as 0 would report every
+     * historical run as entirely filtered out — the exact class of silent wrongness this closes.
+     */
+    const storedBySelection = new Map<string, StoredTotals>();
+    if (selectionIds.length) {
+      try {
+        const rows = await this.prisma.$queryRawUnsafe<
+          Array<Record<string, unknown>>
+        >(
+          `SELECT r.selectionId AS selectionId,
+                  COUNT(*) AS engineTrades,
+                  SUM(CASE WHEN t.selectionKept = 1 THEN 1 ELSE 0 END) AS keptTrades,
+                  SUM(CASE WHEN t.admissionStatus = 'admitted' THEN 1 ELSE 0 END) AS admittedTrades,
+                  SUM(CASE WHEN t.selectionKept = 1 AND t.exitReason <> 'EOD' THEN t.pnl ELSE 0 END) AS keptRealisedPnl,
+                  SUM(CASE WHEN t.selectionKept = 1 AND t.exitReason = 'EOD' THEN t.pnl ELSE 0 END) AS keptMarkedPnl,
+                  SUM(CASE WHEN t.admissionStatus = 'admitted' AND t.exitReason <> 'EOD' THEN t.pnl ELSE 0 END) AS admittedRealisedPnl,
+                  SUM(CASE WHEN t.admissionStatus = 'admitted' AND t.exitReason = 'EOD' THEN t.pnl ELSE 0 END) AS admittedMarkedPnl,
+                  SUM(CASE WHEN t.selectionKept IS NULL THEN 1 ELSE 0 END) AS unstamped
+             FROM backtestrun r
+             JOIN backtesttrade t ON t.runId = r.id
+            WHERE r.selectionId IN (${selectionIds.map(() => '?').join(',')})
+            GROUP BY r.selectionId`,
+          ...selectionIds,
+        );
+        for (const row of rows) {
+          const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+          storedBySelection.set(String(row.selectionId), {
+            engineTrades: n(row.engineTrades),
+            keptTrades: n(row.keptTrades),
+            admittedTrades: n(row.admittedTrades),
+            keptRealisedPnl: n(row.keptRealisedPnl),
+            keptMarkedPnl: n(row.keptMarkedPnl),
+            admittedRealisedPnl: n(row.admittedRealisedPnl),
+            admittedMarkedPnl: n(row.admittedMarkedPnl),
+            unstamped: n(row.unstamped),
+          });
+        }
+      } catch (err) {
+        // A missing column (a database that has not had the ALTER applied) must not break the history
+        // list — but it must not look like "no stored trades" either, so the caller gets null and the
+        // page says the split is unavailable rather than zero.
+        this.logger.warn(
+          `Stored-totals split unavailable — ${err instanceof Error ? err.message : String(err)}. ` +
+            'History is returned without it (#1365).',
+        );
+      }
+    }
+
     return {
       profiles: new Set(rows.map((r) => r.profileKey)).size,
       selections: rows.map((r) => ({
@@ -1612,6 +1801,13 @@ export class SelectionRunService {
         engineVersion: r.engineVersion,
         createdAt: r.createdAt.toISOString(),
         runs: runsBySelection.get(r.id) ?? [],
+        /**
+         * #1365 — the same test read back from its STORED trades. Compare `keptTrades` with `totals.trades`
+         * above: they should agree, and when they do not, `unstamped` says whether the run predates the
+         * stamps. `admittedTrades` is 0 for an `independent` run because admission was never evaluated.
+         * `null` means the split could not be computed at all — which is NOT the same as zero.
+         */
+        stored: storedBySelection.get(r.id) ?? null,
       })),
     };
   }

@@ -335,6 +335,8 @@ CREATE TABLE `backtest_period` (
 CREATE TABLE `BacktestTrade` (
     `id` VARCHAR(36) NOT NULL,
     `runId` VARCHAR(36) NOT NULL,
+    `selectionKept` BOOLEAN NULL,
+    `admissionStatus` VARCHAR(12) NULL,
     `symbolId` VARCHAR(36) NOT NULL,
     `entryDate` DATETIME(3) NOT NULL,
     `entryPrice` DOUBLE NOT NULL,

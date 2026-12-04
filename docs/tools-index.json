@@ -1,6 +1,6 @@
 {
   "generatedFrom": "scripts/tools-index.cjs",
-  "count": 223,
+  "count": 224,
   "tools": [
     {
       "name": "analyse-query-patterns.cjs",
@@ -497,6 +497,16 @@
       "category": "tool",
       "purpose": "bring scoring_strategy.tradeThreshold onto the live scale.",
       "selfTest": false,
+      "reaches": [
+        "npm"
+      ]
+    },
+    {
+      "name": "apply-column.cjs",
+      "where": "nest",
+      "category": "tool",
+      "purpose": "add ONE column to the live database, idempotently, and nothing else.",
+      "selfTest": true,
       "reaches": [
         "npm"
       ]

@@ -473,8 +473,12 @@ export class BacktestController {
    * forbids a second implementation in the client. The panel POSTs here.
    */
   @Post('stop-sweep')
-  @ApiOperation({ summary: 'Screen candidate stop distances against a stored run’s recorded excursions' })
-  async stopSweep(@Body() body: { runId?: string; candidates?: unknown }) {
+  @ApiOperation({
+    summary:
+      'Screen candidate stop distances against a stored run’s recorded excursions — optionally only over ' +
+      'the trades a filter admitted (#1365), so the answer is about a population the bot could trade',
+  })
+  async stopSweep(@Body() body: { runId?: string; candidates?: unknown; population?: unknown }) {
     if (!body?.runId) throw new BadRequestException('runId is required');
     const asked = Array.isArray(body.candidates) ? body.candidates.map(Number) : [];
     const candidates = asked.length
@@ -489,14 +493,43 @@ export class BacktestController {
     if (!run) throw new NotFoundException(`Run ${body.runId} does not exist`);
 
     const trades = run.trades ?? [];
-    const withExcursion = trades.filter((t) => t.maxAdversePct != null);
+    /**
+     * ── WHICH POPULATION TO SCREEN (#1365) ────────────────────────────────────────────────────────
+     * A selection run stores the ENGINE's trades and stamps each with what admitted it. Screening the
+     * default `all` population answers "what would every signal have done"; screening `admitted` answers
+     * "what would the bot have earned" — and only the second is a question about a live account.
+     *
+     * ⚠️ AN UNSTAMPED RUN CANNOT ANSWER `admitted`, AND MUST SAY SO RATHER THAN RETURN ZERO ROWS. Zero
+     * rows reads as "no trade would have been stopped", which is the opposite of "this run predates the
+     * stamps". Refused with a 400 naming the reason, so a caller fixes the request instead of trusting a
+     * confident empty result.
+     */
+    const population = body.population === 'admitted' ? 'admitted' : body.population === 'kept' ? 'kept' : 'all';
+    const unstamped = trades.filter((t) => t.selectionKept === null || t.selectionKept === undefined).length;
+    if (population !== 'all' && unstamped === trades.length && trades.length > 0) {
+      throw new BadRequestException(
+        `this run's trades carry no filter stamps (stored before 2026-12-04 or made by a plain /run), so ` +
+          `population "${population}" cannot be resolved. Re-run the selection to stamp it, or omit "population".`,
+      );
+    }
+    const screened =
+      population === 'admitted'
+        ? trades.filter((t) => t.admissionStatus === 'admitted')
+        : population === 'kept'
+          ? trades.filter((t) => t.selectionKept === true)
+          : trades;
+    const withExcursion = screened.filter((t) => t.maxAdversePct != null);
     return {
       runId: body.runId,
+      population,
+      /** The population screened and the run's total, so a filtered sweep cannot look like all of it. */
+      populationTrades: screened.length,
+      runTrades: trades.length,
       /** Trades the screen could use. */
       measured: withExcursion.length,
       /** Trades with no excursion — a run made before 2026-10-29. NOT a zero, an absence. */
-      unmeasured: trades.length - withExcursion.length,
-      rows: stopSweep(trades, candidates),
+      unmeasured: screened.length - withExcursion.length,
+      rows: stopSweep(screened, candidates),
       /**
        * Said in the payload so a reader cannot mistake the net column for a measurement: the screen
        * assumes a tighter stop changes ONLY the trades whose excursion reached it.

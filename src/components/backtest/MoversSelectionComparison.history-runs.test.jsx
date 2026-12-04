@@ -114,3 +114,45 @@ describe('SelectionHistory — the Symbols column', () => {
     await waitFor(() => expect(screen.getByText('not stored')).toBeTruthy());
   });
 });
+
+describe('SelectionHistory — #1365 stored-vs-reported', () => {
+  const withStored = (stored) => ({ ...baseRow, stored });
+
+  it('is SILENT when the stored trades agree with the row', async () => {
+    renderHistory({
+      profiles: 1,
+      selections: [withStored({ engineTrades: 125, keptTrades: 29, admittedTrades: 0, keptRealisedPnl: 0, keptMarkedPnl: 0, admittedRealisedPnl: 0, admittedMarkedPnl: 0, unstamped: 0 })],
+    });
+    await screen.findByTitle(/NXXT — the engine took 63 trade/);
+    // the page's standing complaint is volume: agreement must add no words at all
+    expect(screen.queryByText('unstamped')).toBeNull();
+    expect(screen.queryByText('stored ≠ reported')).toBeNull();
+  });
+
+  it('says "unstamped" for a run that predates the stamp columns', async () => {
+    renderHistory({
+      profiles: 1,
+      selections: [withStored({ engineTrades: 125, keptTrades: 0, admittedTrades: 0, keptRealisedPnl: 0, keptMarkedPnl: 0, admittedRealisedPnl: 0, admittedMarkedPnl: 0, unstamped: 125 })],
+    });
+    const tag = await screen.findByText('unstamped');
+    expect(tag.getAttribute('title')).toMatch(/cannot be checked/i);
+  });
+
+  it('flags a stored population that does not match the reported one', async () => {
+    renderHistory({
+      profiles: 1,
+      selections: [withStored({ engineTrades: 125, keptTrades: 47, admittedTrades: 15, keptRealisedPnl: 0, keptMarkedPnl: 0, admittedRealisedPnl: 0, admittedMarkedPnl: 0, unstamped: 0 })],
+    });
+    const tag = await screen.findByText('stored ≠ reported');
+    expect(tag.getAttribute('title')).toMatch(/47 survived .* but this row reports 29/i);
+  });
+
+  it('adds NO extra cell — a span, not a td, or every value shifts left', async () => {
+    const { container } = renderHistory({
+      profiles: 1,
+      selections: [withStored({ engineTrades: 125, keptTrades: 47, admittedTrades: 15, keptRealisedPnl: 0, keptMarkedPnl: 0, admittedRealisedPnl: 0, admittedMarkedPnl: 0, unstamped: 0 })],
+    });
+    await screen.findByText('stored ≠ reported');
+    expect(container.querySelectorAll('thead th').length).toBe(container.querySelectorAll('tbody tr td').length);
+  });
+});

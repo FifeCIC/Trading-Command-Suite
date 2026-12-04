@@ -659,6 +659,19 @@ model BacktestPeriod {
 model BacktestTrade {
   id         String   @id @default(uuid()) @db.VarChar(36)
   runId      String   @db.VarChar(36)
+  /// ── WHICH FILTERS ADMITTED THIS TRADE (#1365, 2026-12-04) ─────────────────────────────────
+  /// A selection run reports a FILTERED population while its stored rows are the ENGINE's, and
+  /// nothing recorded which trades survived. Measured: a portfolio selection reporting 15 trades
+  /// had runs holding 125, and both admission arms stored the identical 2,289 — so a stored test
+  /// could not be reopened, and realised-vs-marked (#1345) could not be computed for a subset.
+  ///
+  /// NULL = NOT EVALUATED. That is distinct from 0 = evaluated and dropped: a plain `/api/backtest/run`
+  /// never applies either filter, and a run stored before this change carries no verdict. Reading NULL
+  /// as "dropped" would report every historical run as entirely filtered out.
+  selectionKept   Boolean?  // 1 = kept by the day/cutoff selection filter, 0 = dropped by it
+  /// `admitted` | `cap` | `cooldown` when an admission arm ran; NULL when none was evaluated
+  /// (independent mode, or a run that predates the column).
+  admissionStatus String?  @db.VarChar(12)
   symbolId   String   @db.VarChar(36)
   entryDate  DateTime
   entryPrice Float

@@ -909,6 +909,17 @@ const QA_CHECKLIST = [
     versionNote: '2026-12-03 — #1325 closed. The engine walked one trade forward per signal, independently, so a movers day took 29 trades where the bot (10-min cooldown, live cap 5) could take 12. The refusal is the finding: **16 of the 22 stop-outs were re-entries the bot could never have taken**, and they carried −2,212.91 between them. ⚠️ The cap is the GLOBAL `risk.maxOpenPositions` (5), not the per-bot `trading_strategy.maxPositions` (20), which the live dispatch path never reads. ⚠️ Pyramiding is NOT modelled and is declared in `admission.notModelled[]` — owner #721 / #943.',
   },
   {
+    id: 'qa-stored-selection-population-001',
+    area: 'Backtesting',
+    system: 'backtesttrade.selectionKept / admissionStatus · selection-run.service.stampFilters() · GET /api/backtest/selection-history `stored` block',
+    name: 'A stored selection reconciles with the population it reported',
+    procedure: 'POST `/api/backtest/selection-run` with `{"datasetName":"movers-winners-2026-11-11","protocolId":"movers-v1-long","topN":3,"cutoffUtc":"15:30","admission":"portfolio","maxConcurrent":5}`, note `totals.trades` and `admission.counts`, then read that selection from `/api/backtest/selection-history?datasetName=movers-winners-2026-11-11&limit=1` and compare its `stored` block. Then in SQL: `SELECT SUM(CASE WHEN admissionStatus=\'admitted\' THEN 1 ELSE 0 END) FROM backtestrun r JOIN backtesttrade t ON t.runId=r.id WHERE r.selectionId=<id>`.',
+    expected: '`stamps.runsStamped` is 3 (one per symbol) with no `skippedDuplicateEntries`. `stored.keptTrades` **equals** `totals.trades` (47 at topN 3), and admitted + cap + cooldown **equals** kept (15 + 18 + 14 = 47). `SUM(pnl)` over `admissionStatus=\'admitted\'` equals the response `totals.netPnl` **to the cent** (2555.73). A run stored before 2026-12-04 reports `unstamped` equal to its trade count and the page shows an **unstamped** tag instead of a number.',
+    category: 'Data integrity',
+    priority: 'high',
+    versionNote: '2026-12-04 — #1365 closed, register row 331. Before this a portfolio selection reporting 15 trades had runs holding 125 and both admission arms stored the identical 2,289, so a stored test could not be reopened and realised-vs-marked (#1345) could not be computed for a subset. `NULL` in either column means NOT EVALUATED — a pre-change run, or the independent arm which never runs admission; reading NULL as 0 would report every historical run as entirely filtered out. ⚠️ The key is `entryDate` because `createMany()` returns no ids and the engine opens one trade per bar; a duplicate entry inside one run is reported, not stamped.',
+  },
+  {
     id: 'qa-run-summary-payload-001',
     area: 'Backtesting',
     system: 'GET /api/backtest/run-summary/:runId · nest/src/modules/backtest/run-summary.ts',

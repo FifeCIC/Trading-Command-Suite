@@ -2515,7 +2515,7 @@
       "name": "MoversSelectionComparison",
       "file": "src/components/backtest/MoversSelectionComparison.jsx",
       "purpose": "MoversSelectionComparison — \"is this run better than the previous run of the SAME test?\" (#1328).",
-      "lines": 422,
+      "lines": 467,
       "consumers": 1,
       "consumerFiles": [
         "src/pages/MoversStrategyBacktestPage.jsx"
@@ -2534,7 +2534,7 @@
       ],
       "hasTest": true,
       "inlineStyles": 0,
-      "hexLiterals": 2
+      "hexLiterals": 4
     },
     {
       "name": "NewsDissipationDemo",
