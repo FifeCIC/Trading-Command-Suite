@@ -8646,6 +8646,17 @@ const QA_CHECKLIST = [
         versionNote: '2026-11-02 - batch #46 (#1182 measured OPEN) — NEW re-runnable baseline script; `USDJPY: [\'1h\']` added to `DEV_TEST_EXTRA_SYMBOLS` after measuring 648 bars of full coverage (its 5m/15m end Oct 14 and are deliberately NOT declared). Re-running an arm produced byte-identical results (NVDA −2,877.69 twice), which is itself evidence the engine is deterministic. ⚠️ The 5m arm took 316 s when measured and 92.3 s after the same day\'s rarity memo — the script is minutes, not seconds. ⚠️ No threshold, weight or bracket was touched: this is the baseline the tuning is measured against.',
       },
       {
+        id: 'qa-bt-049',
+        area: 'Backtest',
+        system: 'SelectionRunRequest.minMovePct · moveFloor · POST /api/backtest/selection-run · scripts/measure-min-move-floor.cjs',
+        name: 'A minimum-move floor reports what it dropped, and the page can name the lever as refuted',
+        procedure: 'POST `/api/backtest/selection-run` with `{"datasetName":"movers-losers-2026-11-12","protocolId":"movers-v1-short","topN":3,"cutoffUtc":"15:30","admission":"portfolio","maxConcurrent":5,"minMovePct":10}`. Read `moveFloor`. Then repeat the same body with `minMovePct` removed and compare `totals.trades`. Then run `node scripts/measure-min-move-floor.cjs` (API up, ~20 min) for the full 15-day table.',
+        expected: 'With no floor the run trades (9 trades, −639.92 realised on that day); with a 10% floor it reports `moveFloor: { minMovePct: 10, considered: 3, cleared: 0, dropped: [...], because: "no selected symbol moved down at least 10% by the cutoff" }` and **zero trades** — a DECLINED day, which is a result, not an error. Across all 15 days the floors lose money on realised P&L: none **+12,416.05** (122 trades) · 10% **+9,084.75** (92) · 15% **+5,509.35** (70) · 20% **+3,866.74** (51) · 30% **+4,114.95** (32), and per trade −3% / −23% / −25% / +26%.',
+        category: 'Data integrity',
+        priority: 'medium',
+        versionNote: '2026-12-04 — #1366 Entry 5, register row 334. `minMovePct` is kept DELIBERATELY after being refuted, so the lever can be re-checked in one request instead of being rediscovered. ⚠️ A fully-declined day stores no trade population, so the first version of the harness reported it as an error and every floor read `0.00 / 0 trades`; a declined day is counted separately now. ⚠️ This refutes EXCLUDING the smaller movers, not Entry 4's finding that the largest movers keep running — those are two different interventions.',
+      },
+      {
         id: 'qa-bt-048',
         area: 'Backtest',
         system: 'SelectionRunRequest.minMovePct · moveFloor · POST /api/backtest/selection-run · scripts/measure-min-move-floor.cjs',
