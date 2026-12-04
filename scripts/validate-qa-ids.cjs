@@ -151,7 +151,42 @@ function checkFile(label, file, extract, { unit, hint }) {
 
 // ── reporting ─────────────────────────────────────────────────────────────────
 
+/**
+ * ── A FILE THIS GUARD COUNTS IDS IN MUST ACTUALLY PARSE (2026-12-04) ──────────────────────────
+ * Measured: `qa-checklist.js` shipped with one `versionNote` whose text contained an unescaped
+ * apostrophe (`Entry 4's`), which closed its single-quoted string. The whole file failed to compile —
+ * `vite build` reported `Expected , or } but found Identifier` — and **this guard passed**, because it
+ * reads the file with a regex and a regex does not need a valid program.
+ *
+ * ⚠️ NOTHING ELSE CAUGHT IT EITHER. `validate-qa-ids` is in `prebuild`, but `npm run build`'s test step
+ * does not import the checklist, so the first symptom was a red frontend build attributed to whoever
+ * touched the page next. Same defect as an empty extraction: the check read its input and could not
+ * tell it was unreadable.
+ *
+ * The fix is to ask Node to load the module and report the failure it produces. The two files are pure
+ * data (`export default <array>`), so importing them has no side effects.
+ */
+function checkParses(file) {
+  if (!fs.existsSync(file)) return { label: 'parses', fatal: `${file} does not exist.` };
+  const { spawnSync } = require('child_process');
+  const url = require('url').pathToFileURL(path.resolve(file)).href;
+  const probe = spawnSync(
+    process.execPath,
+    ['-e', `import(${JSON.stringify(url)}).then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); })`],
+    { encoding: 'utf8' },
+  );
+  if (probe.status === 0) return null;
+  return {
+    label: path.relative(ROOT, file),
+    fatal:
+      `does not parse — this guard counted ids in a file Node cannot load.\n` +
+      `     ${(probe.stderr || '').trim().split('\n').slice(0, 4).join('\n     ')}\n` +
+      `     A syntax error here fails the frontend BUILD, not this check, so it is reported here first.`,
+  };
+}
+
 function run({ list }) {
+  const parseFatals = [checkParses(QA_FILE), checkParses(FEATURES_FILE)].filter(Boolean);
   const results = [
     checkFile('QA checklist ids', QA_FILE, extractQaIds, {
       unit: 'id',
@@ -170,7 +205,7 @@ function run({ list }) {
     }),
   ];
 
-  const fatals = results.filter((r) => r.fatal);
+  const fatals = parseFatals.concat(results.filter((r) => r.fatal));
   const failing = results.filter((r) => r.dupes && r.dupes.length > 0);
 
   if (fatals.length === 0 && failing.length === 0) {
@@ -272,10 +307,30 @@ function selfTest() {
   assert('real qa-checklist.js yields a non-zero id count', realQa.length > 300);
   assert('real known-features.js yields a non-zero name count', realCaps.length > 300);
   assert('real qa-checklist.js has no duplicates', findDuplicates(realQa).length === 0);
+  // ⚠️ The bound is the FILE's own line count, not a typed constant. It was `<= 5000` and the checklist
+  // passed 9,000 lines, so a correct extraction was reported as broken — a stale bound is a guard that
+  // fails for the wrong reason, which gets allowlisted or ignored.
+  const qaLineCount = fs.readFileSync(QA_FILE, 'utf8').split('\n').length;
   assert(
     'every real id carries a plausible line number',
-    realQa.every((i) => Number.isInteger(i.line) && i.line > 0 && i.line <= 5000),
+    realQa.every((i) => Number.isInteger(i.line) && i.line > 0 && i.line <= qaLineCount),
   );
+
+  // Direction 7 — the PARSE check. A regex counts ids happily in a file that cannot compile, which is
+  // how an unescaped apostrophe in a `versionNote` shipped and turned the frontend build red while this
+  // guard printed OK. Both directions: a valid module passes, a broken one is reported as unreadable.
+  const os = require('os');
+  const good = path.join(os.tmpdir(), `qa-parse-good-${process.pid}.mjs`);
+  const bad = path.join(os.tmpdir(), `qa-parse-bad-${process.pid}.mjs`);
+  fs.writeFileSync(good, "const A = [{ id: 'qa-x-001' }];\nexport default A;\n");
+  fs.writeFileSync(bad, "const A = [{ name: 'Owner 4's floor' }];\nexport default A;\n");
+  try {
+    assert('a module that parses passes the parse check', checkParses(good) === null);
+    assert('a module with an unescaped apostrophe FAILS the parse check', !!checkParses(bad));
+  } finally {
+    fs.rmSync(good, { force: true });
+    fs.rmSync(bad, { force: true });
+  }
 
   const failed = checks.filter((c) => !c.pass);
   for (const c of checks) {
