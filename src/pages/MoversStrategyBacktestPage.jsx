@@ -334,6 +334,19 @@ export default function MoversStrategyBacktestPage() {
 
   const canRun = !running && runQueue.length > 0 && currentLegState?.available !== false;
 
+  /**
+   * ── "0 DAYS" IS A FACT CLAIM, AND IT IS FALSE WHILE THE LIST IS STILL ARRIVING (2026-12-04) ─────
+   * The foot of the settings form printed **`Check 0 days`** and **`Run 0 days`** beside *"Pick a day to
+   * run."* while `/api/backtest/movers-datasets` was still in flight — three statements about the data,
+   * made before any of it had been read. That route measured **27.7 s** on a cold call, so a reader's
+   * first impression of the page was a confident zero (#1330 fixed the table's version of this; the
+   * buttons were missed because they are outside the field that owns the query).
+   *
+   * A count of zero, an empty list and a request that has not answered are three different things. This
+   * flag is the third, and the control says so instead of guessing.
+   */
+  const daysPending = datasetsQuery.isPending;
+
   /** The settings a coverage check was made under. A mismatch is STALE, never "close enough". */
   const coverageKey = `${leg.key}|${topN}|${cutoffUtc}`;
   const coverageForSettings = coverage && coverage.key === coverageKey ? coverage : null;
@@ -1159,7 +1172,9 @@ export default function MoversStrategyBacktestPage() {
                 >
                   {checking
                     ? 'Checking coverage…'
-                    : `Check ${runQueue.length} day${runQueue.length === 1 ? '' : 's'}`}
+                    : daysPending || !runQueue.length
+                      ? 'Check'
+                      : `Check ${runQueue.length} day${runQueue.length === 1 ? '' : 's'}`}
                 </button>
                 {running && (
                   <button
@@ -1173,13 +1188,15 @@ export default function MoversStrategyBacktestPage() {
                 <button type="button" className="ff-btn ff-btn-primary" disabled={!canRun} onClick={runAll}>
                   {running
                     ? `Running ${dayLabel(progress?.current)}…`
-                    : `Run ${runQueue.length} day${runQueue.length === 1 ? '' : 's'}`}
+                    : daysPending || !runQueue.length
+                      ? 'Run'
+                      : `Run ${runQueue.length} day${runQueue.length === 1 ? '' : 's'}`}
                 </button>
               </div>
             </div>
 
             <div className="mvp-run-notes">
-              {!running && runQueue.length === 0 && <span className="mvp-note">Pick a day to run.</span>}
+              {!running && !daysPending && runQueue.length === 0 && <span className="mvp-note">Pick a day to run.</span>}
               {currentLegState?.available === false && (
                 <span className="mvp-note">The {leg.label} leg cannot run: {currentLegState.why}.</span>
               )}

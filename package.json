@@ -165,6 +165,7 @@
     "validate:symbol-refs": "node ./scripts/validate-symbol-references.cjs",
     "validate:symbol-refs:strict": "node ./scripts/validate-symbol-references.cjs --strict",
     "measure:score-thresholds": "node ./nest/scripts/align-scoring-strategy-thresholds.cjs",
+    "measure:min-move": "node ./scripts/measure-min-move-floor.cjs",
     "check:prisma-client": "node ./nest/scripts/check-prisma-client-fresh.cjs",
     "db:backup": "pwsh -NoProfile -File scripts/backup-db.ps1",
     "db:backup:drill": "pwsh -NoProfile -File scripts/restore-drill.ps1",

@@ -74,6 +74,14 @@ export interface BestCandidate {
    * under "not beaten".
    */
   unrealisedPnl?: number | null;
+  /**
+   * The candidate's P&L that never happened — `unrealisedPnl / netPnl` — when it is ALL of it.
+   *
+   * A run whose profit is entirely `EOD` has no live event behind any of its money (#1345), so it is
+   * not an achievement to beat: it is a position mark. `null`/absent means the caller did not measure
+   * it, which is deliberately distinct from 0.
+   */
+  markOnly?: boolean;
 }
 
 export interface BestRecord {
@@ -173,6 +181,28 @@ export class BestRunService {
       : null;
 
     /**
+     * ── #1345 A RUN WHOSE PROFIT IS ENTIRELY PAPER DOES NOT SET A RECORD ──────────────────────────
+     * Measured 2026-12-04: **2 of the 8** best-ever movers records were `100%` end-of-data marks —
+     * one of them **4,836.32** with 63 fully-unrealised trades, and the top record `18,253.22` with
+     * **102%** of itself unrealised. A record is a claim that a configuration ACHIEVED something; a
+     * mark achieved nothing, and once written it becomes the number every later real result must beat.
+     *
+     * ⚠️ REFUSING IS NOT A MATHS CHANGE. No P&L, no threshold and no trade is altered — the run's own
+     * numbers are reported untouched. What is refused is the BOOKKEEPING BESIDE IT, which is the same
+     * rule `BestRunService` already applies to a zero-day run (`perDay` undefined ⇒ not recorded).
+     */
+    if (candidate.markOnly) {
+      return {
+        best: existing ? this.view(existing) : null,
+        improved: false,
+        previous,
+        because:
+          'not recorded — every trade in this run was still open when the data ended, so the whole total is '
+          + 'a MARK of an open position with no live event behind it (#1345). A mark cannot set a record.',
+      };
+    }
+
+    /**
      * ⚠️ A RECORD FROM DIFFERENT EXECUTION SEMANTICS IS NOT A COMPARABLE BEST. The stored
      * `semanticsVersion` is what makes that visible; silently beating or being beaten by a run that
      * measured something else is exactly how an obsolete number becomes the target.
@@ -185,7 +215,26 @@ export class BestRunService {
     }
 
     const comparable = !existing || existing.semanticsVersion === EXECUTION_SEMANTICS;
-    const better = !existing || !comparable || perDay > existing.perDay;
+    /**
+     * ── A STORED RECORD WHOSE PROFIT IS ALL PAPER IS NOT COMPARABLE EITHER (#1345) ─────────────────
+     * Rows written before the guard above existed are already in the book — measured 2026-12-04, two of
+     * the eight carry `unrealisedPnl >= netPnl`. Comparing against them would make a legitimate result
+     * fail to appear because it did not beat a mark, and the mark can never be closed because nothing
+     * closes it. Replaced rather than compared, symmetrically with the semantics rule above — so the book
+     * repairs itself on the next real run instead of needing a hand-deleted row.
+     *
+     * ⚠️ `netPnl > 0` is part of the test on purpose: on a loss-making record the ratio is meaningless,
+     * and a genuinely negative record is already the floor that anything can beat.
+     */
+    const existingIsPaper =
+      !!existing && existing.netPnl > 0 && (existing.unrealisedPnl ?? 0) >= existing.netPnl;
+    if (existingIsPaper) {
+      this.logger.warn(
+        `Best record for ${candidate.label} is ${existing!.netPnl.toFixed(2)} of which `
+        + `${(existing!.unrealisedPnl ?? 0).toFixed(2)} never happened — replaced rather than compared (#1345)`,
+      );
+    }
+    const better = !existing || !comparable || existingIsPaper || perDay > existing.perDay;
 
     if (!better) {
       // A run that did not beat the record still COUNTS — otherwise "unchanged" and "not run" read

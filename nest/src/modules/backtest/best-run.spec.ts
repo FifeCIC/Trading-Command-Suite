@@ -96,6 +96,95 @@ describe('perDayOf — the basis, and why it is not the raw total', () => {
   });
 });
 
+describe('BestRunService.consider — a mark is not a record (#1345)', () => {
+  it('refuses to record a run whose every trade ended with the data', async () => {
+    const { prisma } = fakePrisma();
+    const service = new BestRunService(prisma);
+
+    const result = await service.consider(candidate({ markOnly: true }));
+
+    // Nothing is written: the book stays empty, so the next real result is the first record.
+    expect(result.best).toBeNull();
+    expect(result.improved).toBe(false);
+    expect(result.because).toContain('MARK');
+    expect(result.because).toContain('cannot set a record');
+  });
+
+  it('does not overwrite a real record with a mark', async () => {
+    const { prisma } = fakePrisma();
+    const service = new BestRunService(prisma);
+    await service.consider(candidate({ netPnl: 500, days: 5 })); // perDay 100, a real record
+
+    const result = await service.consider(candidate({ netPnl: 9000, days: 1, markOnly: true }));
+
+    expect(result.improved).toBe(false);
+    expect(result.best?.perDay).toBe(100); // the real record survives a much larger mark
+  });
+
+  it('⚠️ CANARY — a stored record that is 100% paper is REPLACED, not compared', async () => {
+    // Measured 2026-12-04: 2 of 8 movers records were entirely end-of-data marks (one 4,836.32,
+    // the top one 18,253.22 with 102% unrealised). Left comparable, a legitimate result can never
+    // appear because it cannot beat a mark and the mark is never closed.
+    const { prisma } = fakePrisma([
+      {
+        scope: 'movers-selection',
+        profileKey: bestProfileKey(['movers-v1-long', 'long', 'top1', '15:30']),
+        label: 'paper',
+        perDay: 4836.32,
+        netPnl: 4836.32,
+        unrealisedPnl: 4836.32,
+        days: 1,
+        trades: 63,
+        wins: 20,
+        winRate: 31.7,
+        profitFactor: null,
+        configJson: null,
+        runId: 'paper-run',
+        semanticsVersion: EXECUTION_SEMANTICS,
+        achievedAt: new Date('2026-12-04T00:00:00Z'),
+        attempts: 1,
+      },
+    ]);
+    const service = new BestRunService(prisma);
+
+    // A real result 100× SMALLER must still take the record, because the incumbent is a mark.
+    const result = await service.consider(candidate({ netPnl: 50, days: 1 }));
+
+    expect(result.improved).toBe(true);
+    expect(result.best?.perDay).toBe(50);
+    expect(result.previous?.perDay).toBe(4836.32); // it was there, and is reported as replaced
+  });
+
+  it('a NEGATIVE record is still compared — a loss-making total makes the paper ratio meaningless', async () => {
+    const { prisma } = fakePrisma([
+      {
+        scope: 'movers-selection',
+        profileKey: bestProfileKey(['movers-v1-long', 'long', 'top1', '15:30']),
+        label: 'loss',
+        perDay: -50,
+        netPnl: -50,
+        unrealisedPnl: 80, // unrealised > net, but net is negative: not a paper PROFIT
+        days: 1,
+        trades: 4,
+        wins: 0,
+        winRate: 0,
+        profitFactor: null,
+        configJson: null,
+        runId: 'loss-run',
+        semanticsVersion: EXECUTION_SEMANTICS,
+        achievedAt: new Date('2026-12-04T00:00:00Z'),
+        attempts: 1,
+      },
+    ]);
+    const service = new BestRunService(prisma);
+
+    // A smaller real result must NOT take the record from a -50 floor: it did not beat it.
+    const result = await service.consider(candidate({ netPnl: -80, days: 1 }));
+    expect(result.improved).toBe(false);
+    expect(result.best?.perDay).toBe(-50);
+  });
+});
+
 describe('BestRunService.consider', () => {
   it('records the first run without claiming an improvement', async () => {
     const { prisma } = fakePrisma();
@@ -293,14 +382,16 @@ describe('best-run — the record carries how much of itself never happened', ()
     expect(r.best!.unrealisedShare).toBe(0);
   });
 
-  it('the record is still decided on per-day alone — the new field changes no verdict', async () => {
-    // The qualification is BESIDE the basis, never in front of it: ranking stays a maths decision.
+  it('the record is still decided on per-day alone — a PARTLY paper record changes no verdict', async () => {
+    // Register row 327: the paper share is disclosed BESIDE the basis and never in front of it, so a
+    // record that is a result with some paper in it still stands. ⚠️ Only a record that is ENTIRELY
+    // paper is not a record at all (#1345, the case below) — those are different claims.
     const { svc } = service();
-    const first = await svc.consider(candidate({ netPnl: 1000, days: 1, unrealisedPnl: 1000 }));
+    const first = await svc.consider(candidate({ netPnl: 1000, days: 1, unrealisedPnl: 400 }));
     expect(first.improved).toBe(false); // first record
     const worse = await svc.consider(candidate({ netPnl: 500, days: 1, unrealisedPnl: 0 }));
     expect(worse.improved).toBe(false); // a fully-realised but smaller result does NOT take the record
-    expect(worse.best!.unrealisedPnl).toBe(1000);
+    expect(worse.best!.unrealisedPnl).toBe(400);
   });
 });
 

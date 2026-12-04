@@ -1,6 +1,6 @@
 {
   "generatedFrom": "scripts/tools-index.cjs",
-  "count": 224,
+  "count": 225,
   "tools": [
     {
       "name": "analyse-query-patterns.cjs",
@@ -891,6 +891,16 @@
       "category": "tool",
       "purpose": "which label basis actually called direction better? (#1131)",
       "selfTest": true,
+      "reaches": [
+        "npm"
+      ]
+    },
+    {
+      "name": "measure-min-move-floor.cjs",
+      "where": "repo",
+      "category": "tool",
+      "purpose": "does demanding a bigger move before entering help?",
+      "selfTest": false,
       "reaches": [
         "npm"
       ]

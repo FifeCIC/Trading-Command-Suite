@@ -181,6 +181,28 @@ export interface SelectionRunRequest {
    */
   maxConcurrent?: number | null;
   /**
+   * ── THE HOLD CLOCK, AS AN EXPERIMENT INPUT (2026-12-04) ────────────────────────────────────────
+   * `maxHoldHours` is the bot's own time stop (long 10h, short 4h) and the engine already honours it
+   * (reason `TIME`, #1136). Varying it is a MATHS change — it alters which trades exist — so per
+   * `maths-change-requires-ab` it may not be edited into a live bot to study. An explicit field here
+   * wins over `mergeBotConfig()`, the same precedence `slPct`/`tpPct`/`stopPlan` already use, which
+   * makes a hold-time comparison one request rather than one bot edit.
+   *
+   * ⚠️ Omitted means THE BOT'S VALUE, not zero. `0` means "no clock", which is a different experiment
+   * and must be asked for explicitly.
+   */
+  maxHoldHours?: number;
+  /**
+   * ── A MINIMUM MOVE AT THE CUTOFF, AS AN EXPERIMENT INPUT (2026-12-04) ───────────────────────────
+   * Only symbols whose move at the cutoff is at least this large (in the side's direction) are selected.
+   * Omitted = no floor, which is the incumbent behaviour and the arm every stored run belongs to.
+   *
+   * The measurement behind it (#1366 Entry 4): symbols up ≥20% at the cutoff had **+36.2% still ahead**
+   * and none had peaked, while those up 5–10% had **+5.2%** and only 16.7% added another 10%. A maths
+   * input, so it is compared across copied arms rather than edited into a protocol.
+   */
+  minMovePct?: number;
+  /**
    * WHICH PUBLISHER'S BARS TO READ (#1282). Absent = chosen and reported by `chooseBarProvider()`.
    * A pin with no bars in the window is REFUSED rather than resolved to "whatever is there".
    */
@@ -326,6 +348,24 @@ export interface StoredTotals {
   unstamped: number;
 }
 
+/**
+ * #1366 — what a minimum-move floor did to the day's selection.
+ *
+ * `because: null` means symbols cleared it. A non-null `because` is a fact about the THRESHOLD, not about
+ * the market: the same day with no floor would have traded.
+ */
+export interface SelectionMoveFloor {
+  minMovePct: number;
+  side: 'winners' | 'losers';
+  /** Symbols the day had selected before the floor. */
+  considered: number;
+  /** Symbols that cleared it, and were therefore run. */
+  cleared: number;
+  /** The ones it removed, with the move that failed it — `null` where the move could not be measured. */
+  dropped: Array<{ symbol: string; movePct: number | null }>;
+  because: string | null;
+}
+
 export interface SelectionRunResult {
   datasetName: string;
   protocolId: string;
@@ -402,6 +442,12 @@ export interface SelectionRunResult {
    * which of the two they are looking at.
    */
   admission: SelectionAdmission | null;
+  /**
+   * #1366 — what a `minMovePct` floor did to the day's selection. `null` = no floor was asked for.
+   * ⚠️ A non-null `because` means the threshold removed every symbol; that is a fact about the floor,
+   * not about the market, and the day would have traded without it.
+   */
+  moveFloor: SelectionMoveFloor | null;
   /**
    * #1365 — what was written onto the STORED trades so a stored selection can be reopened.
    *
@@ -1002,6 +1048,53 @@ export class SelectionRunService {
     }
     const days: DayRank[] = [picked.day];
 
+    /**
+     * ── #1366 ENTRY 4 — A MINIMUM-MOVE FLOOR (experiment input, 2026-12-04) ─────────────────────
+     * Measured on the stored 5m bars: a symbol already up ≥20% at the cutoff had **+36.2% of the day
+     * still ahead** and **none** had peaked; a symbol up 5–10% had **+5.2%** left and only 16.7% added
+     * another 10%. The ranking treats those identically, so on a day when nothing clears 20% the list
+     * is mostly the bucket that does not continue.
+     *
+     * ⚠️ THE FLOOR NARROWS THE SELECTION, NOT THE TRADES. Filtering after the engine had run would make
+     * the stored rows describe a population the response does not claim — the exact divergence #1365
+     * just closed. Narrowing `selected` means the engine never opens those trades, and every downstream
+     * count (`selectionKept`, admission, the stamps) stays consistent by construction.
+     * ⚠️ OMITTED ≠ 0 for the reader's benefit: absent means "no floor was asked for", and 0 means "asked
+     * for a floor of zero", which is the same behaviour but a different claim in the report.
+     */
+    const floor = typeof request.minMovePct === 'number' && Number.isFinite(request.minMovePct) ? request.minMovePct : null;
+    let moveFloor: SelectionMoveFloor | null = null;
+    if (floor !== null && picked.day.ranked.length) {
+      const floorSide = resolution.side;
+      const moveOf = new Map(picked.day.ranked.map((c) => [c.symbol, c.movePct]));
+      const clears = (move: number | null): boolean => {
+        if (move === null) return false;
+        // Direction-aware: a losers list wants a fall of at least `floor`, so the test is on size and sign.
+        return floorSide === 'losers' ? move <= -Math.abs(floor) : move >= Math.abs(floor);
+      };
+      const keptSymbols = picked.day.selected.filter((s) => clears(moveOf.get(s) ?? null));
+      const droppedByFloor = picked.day.selected
+        .filter((s) => !keptSymbols.includes(s))
+        .map((s) => ({ symbol: s, movePct: moveOf.get(s) ?? null }));
+      moveFloor = {
+        minMovePct: floor,
+        side: floorSide,
+        considered: picked.day.selected.length,
+        cleared: keptSymbols.length,
+        dropped: droppedByFloor,
+        /**
+         * ⚠️ A FLOOR THAT CLEARS NOTHING IS REPORTED, NOT SILENTLY HONOURED. An empty day and a day
+         * filtered to nothing would otherwise look the same, and the second one is a fact about the
+         * threshold rather than about the market.
+         */
+        because: keptSymbols.length
+          ? null
+          : `no selected symbol moved ${floorSide === 'losers' ? 'down' : 'up'} at least ${Math.abs(floor)}% by the cutoff`,
+      };
+      picked.day = { ...picked.day, selected: keptSymbols };
+      days[0] = picked.day;
+    }
+
     const priorSessions = [...allDates].filter((d) => d < decl.value.answerDate).length;
 
     /**
@@ -1090,6 +1183,12 @@ export class SelectionRunService {
           minComposite: request.minComposite,
           accountSize: request.accountSize,
           commission: request.commission,
+          /**
+           * #exit-clock — an explicit clock wins over the bot's own, matching the precedence above.
+           * ⚠️ `undefined` is passed through rather than coerced: `0` means NO CLOCK and is a real
+           * experiment, so `?? 0` here would silently turn "use the bot's 10h" into "hold forever".
+           */
+          ...(request.maxHoldHours === undefined ? {} : { maxHoldHours: request.maxHoldHours }),
           // An explicit trail wins over the bot's own (#1294's precedence), which is what makes the
           // armed-vs-unarmed comparison one call rather than one bot edit.
           ...(request.stopPlan ? { stopPlan: request.stopPlan } : {}),
@@ -1387,6 +1486,13 @@ export class SelectionRunService {
       engineVersion: APP_VERSION,
       // How much of this total never happened, so the record can say so about itself.
       unrealisedPnl: exitDivergence.eodPnl,
+      /**
+       * #1345 — `mark-only` means EVERY trade ended with the data, so the total is a position mark.
+       * ⚠️ Computed here rather than lifted from `viability`, which is assembled further down this
+       * method; `viabilityOf()` applies the identical definition (`endOfDataTrades === trades`), and
+       * `best-run.spec.ts` pins this one so the two cannot drift apart silently.
+       */
+      markOnly: totalTrades > 0 && admittedTrades.every((t) => (t as { exitReason?: unknown }).exitReason === 'EOD'),
     });
 
     /**
@@ -1606,6 +1712,7 @@ export class SelectionRunService {
        */
       selectionRun: stored,
       admission,
+      moveFloor,
       /**
        * #1365 — what was written onto the stored trades, so a reader can tell whether the stored rows
        * can be trusted to describe THIS row's population. `runsStamped: 0` or an `error` means they

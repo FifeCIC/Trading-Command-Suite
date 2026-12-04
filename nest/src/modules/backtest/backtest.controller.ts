@@ -144,6 +144,31 @@ export class BacktestController {
     const datasets: Array<Record<string, unknown>> = [];
     const excluded: Array<{ name: string; reason: string }> = [];
 
+    /**
+     * ── ONE BAR QUERY PER TIMEFRAME, NOT ONE PER DATASET (2026-12-04) ────────────────────────────
+     * Measured: this route answered in **27,756 ms** on a cold call, then 5,016 ms, then 1,738 ms —
+     * and the page sat on its loading skeleton for the whole first figure, which reads as a broken
+     * page (#1330 already made the wait visible; this makes it short). The cause was the loop below
+     * issuing a separate `marketBar.findMany` **per dataset group**: fifteen round trips over one
+     * table for bars that a single query per timeframe returns.
+     *
+     * ⚠️ THE RESULT IS UNCHANGED, and the reason is that the batching only widens the WHERE clause.
+     * Each group still reads its own `[fromMs, toMs]` window and its own symbols, filtered in memory
+     * from the shared result — the same predicate the per-group query applied. So `previousClose`,
+     * the answer-day bars and the cutoff move are computed from exactly the rows they were before.
+     * The classification pass (which groups are offered, and why the rest are not) is hoisted, not
+     * changed, so `excluded` keeps its order and its reasons.
+     */
+    const metas: Array<{
+      name: string;
+      rows: Array<(typeof periods)[number]>;
+      answerDate: string;
+      side: 'winners' | 'losers';
+      timeframe: string;
+      fromMs: number;
+      toMs: number;
+    }> = [];
+
     for (const [name, rows] of groups) {
       const decl = parseMoversDatasetName(name);
       if (!decl.value) {
@@ -158,24 +183,52 @@ export class BacktestController {
         });
         continue;
       }
-      const fromMs = Math.min(...rows.map((r) => r.fromDate.getTime()));
-      const toMs = Math.max(...rows.map((r) => r.toDate.getTime()));
-      const answerDate = decl.value.answerDate;
+      metas.push({
+        name,
+        rows,
+        answerDate: decl.value.answerDate,
+        side: decl.value.side,
+        timeframe: timeframes[0],
+        fromMs: Math.min(...rows.map((r) => r.fromDate.getTime())),
+        toMs: Math.max(...rows.map((r) => r.toDate.getTime())),
+      });
+    }
+
+    const barsByTimeframe = new Map<
+      string,
+      Array<{ symbolId: string; timestamp: Date; high: number; low: number; close: number }>
+    >();
+    for (const timeframe of new Set(metas.map((m) => m.timeframe))) {
+      const inWindow = metas.filter((m) => m.timeframe === timeframe);
+      barsByTimeframe.set(
+        timeframe,
+        await this.prisma.marketBar.findMany({
+          where: {
+            symbolId: { in: [...new Set(inWindow.flatMap((m) => m.rows.map((r) => r.symbolId)))] },
+            timeframe,
+            // The union of every window in this timeframe; each group narrows it back to its own.
+            timestamp: {
+              gte: new Date(Math.min(...inWindow.map((m) => m.fromMs))),
+              lte: new Date(Math.max(...inWindow.map((m) => m.toMs))),
+            },
+          },
+          select: { symbolId: true, timestamp: true, high: true, low: true, close: true },
+          orderBy: { timestamp: 'asc' },
+        }),
+      );
+    }
+
+    for (const meta of metas) {
+      const { name, rows, answerDate, side: datasetSide, timeframe, fromMs, toMs } = meta;
 
       // Highest % change REACHED on the answer day, per symbol. The dataset carried only tickers, so
       // the page had no move to show beside a name. Convention (see `peak-change.ts`): previous
-      // session's close as the denominator, the day's HIGH as "reached". One bar query per group,
-      // grouped in memory.
+      // session's close as the denominator, the day's HIGH as "reached".
       const symbolIds = rows.map((r) => r.symbolId);
-      const bars = await this.prisma.marketBar.findMany({
-        where: {
-          symbolId: { in: symbolIds },
-          timeframe: timeframes[0],
-          timestamp: { gte: new Date(fromMs), lte: new Date(toMs) },
-        },
-        select: { symbolId: true, timestamp: true, high: true, low: true, close: true },
-        orderBy: { timestamp: 'asc' },
-      });
+      const groupSymbols = new Set(symbolIds);
+      const bars = (barsByTimeframe.get(timeframe) ?? []).filter(
+        (b) => groupSymbols.has(b.symbolId) && b.timestamp.getTime() >= fromMs && b.timestamp.getTime() <= toMs,
+      );
       const seriesBySymbol = new Map<string, Array<{ at: string; date: string; high: number; low: number; close: number }>>();
       for (const b of bars) {
         const arr = seriesBySymbol.get(b.symbolId) ?? [];
@@ -199,7 +252,7 @@ export class BacktestController {
             answerRankBars.push({ timestamp: s.at, close: s.close });
           }
         }
-        symbolMoves[ticker] = peakChangeOnDay(answerBars, previousClose, decl.value.side).peakPct;
+        symbolMoves[ticker] = peakChangeOnDay(answerBars, previousClose, datasetSide).peakPct;
         // ⚠️ The canonical ranker function, not a second implementation of the same subtraction.
         symbolMovesAtCutoff[ticker] = moveSoFarPct(answerRankBars, previousClose, cutoffMinute).movePct;
       }
@@ -226,18 +279,18 @@ export class BacktestController {
           if (!aMeasured && !bMeasured) return a.localeCompare(b);
           if (!aMeasured) return 1;
           if (!bMeasured) return -1;
-          return decl.value.side === 'winners' ? (mb as number) - (ma as number) : (ma as number) - (mb as number);
+          return datasetSide === 'winners' ? (mb as number) - (ma as number) : (ma as number) - (mb as number);
         });
 
       datasets.push({
         name,
         answerDate,
-        side: decl.value.side,
+        side: datasetSide,
         symbols: ordered,
         symbolMoves,
         symbolMovesAtCutoff,
         cutoffUtc: `${String(Math.floor(cutoffMinute / 60)).padStart(2, '0')}:${String(cutoffMinute % 60).padStart(2, '0')}`,
-        timeframe: timeframes[0],
+        timeframe,
         from: new Date(fromMs).toISOString(),
         to: new Date(toMs).toISOString(),
         note: rows.find((r) => r.note)?.note ?? null,
